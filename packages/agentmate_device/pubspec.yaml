@@ -1,0 +1,11 @@
+name: agentmate_device
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.13.1
+dependencies:
+  flutter:
+    sdk: flutter
+  mobile_scanner: 7.5.0
+  agentmate_sessions:
+    path: ../agentmate_sessions

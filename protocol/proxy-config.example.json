@@ -1,0 +1,22 @@
+{
+  "app_server": {
+    "url": "ws://127.0.0.1:8767",
+    "token_file": "/absolute/path/to/codex-app-server.token"
+  },
+  "workspaces": [
+    {
+      "id": "example",
+      "label": "示例项目",
+      "path": "/absolute/path/to/example",
+      "disable_create": false
+    }
+  ],
+  "threads": [
+    {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "project_id": "example",
+      "read": true,
+      "send": true
+    }
+  ]
+}

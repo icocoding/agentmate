@@ -1,0 +1,91 @@
+import 'package:flutter/material.dart';
+
+import 'language.dart';
+
+class ThreadStatus extends StatelessWidget {
+  const ThreadStatus(
+    this.status, {
+    super.key,
+    this.unread = false,
+    this.stale = false,
+  });
+  final String status;
+  final bool unread;
+  final bool stale;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final attention = theme.brightness == Brightness.dark
+        ? Colors.orange.shade300
+        : Colors.orange.shade900;
+    final (label, color) = switch (stale ? 'stale' : status) {
+      'running' => (context.agmaText('运行中', 'Running'), colors.primary),
+      'approval' => (context.agmaText('待审批', 'Approval required'), attention),
+      'input' => (context.agmaText('等待输入', 'Waiting for input'), attention),
+      'idle' => (context.agmaText('空闲', 'Idle'), colors.onSurfaceVariant),
+      'not_loaded' => (
+        context.agmaText('未载入', 'Not loaded'),
+        colors.onSurfaceVariant,
+      ),
+      'error' => (context.agmaText('运行异常', 'Execution error'), colors.error),
+      'failed' => (context.agmaText('执行失败', 'Failed'), colors.error),
+      'interrupted' => (
+        context.agmaText('已停止', 'Stopped'),
+        colors.onSurfaceVariant,
+      ),
+      'completed' => (
+        context.agmaText('已结束', 'Ended'),
+        colors.onSurfaceVariant,
+      ),
+      'offline' => (
+        context.agmaText('宿主未连接', 'Host disconnected'),
+        colors.error,
+      ),
+      'stale' => (
+        context.agmaText('状态待刷新', 'Status needs refresh'),
+        colors.onSurfaceVariant,
+      ),
+      _ => (
+        context.agmaText('状态待查', 'Status unknown'),
+        colors.onSurfaceVariant,
+      ),
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (unread && !stale)
+          Tooltip(
+            message: context.agmaText('有未读消息', 'Unread messages'),
+            child: Icon(Icons.circle, color: Colors.deepOrange, size: 10),
+          )
+        else
+          Icon(
+            switch (status) {
+              _ when stale => Icons.sync_problem_outlined,
+              'running' => Icons.play_circle_fill_rounded,
+              'approval' => Icons.front_hand_rounded,
+              'input' => Icons.chat_bubble_outline_rounded,
+              'error' || 'failed' => Icons.error_outline,
+              _ => Icons.circle_outlined,
+            },
+            size: 13,
+            color: color,
+          ),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

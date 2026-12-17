@@ -1,0 +1,30 @@
+.direct-brand { display: inline-flex; align-items: center; gap: 7px; color: #111b4c; font-size: 1.125rem; font-weight: 700; text-decoration: none; }
+.direct-brand img { width: 36px; height: 36px; }
+.direct-console .mode-heading h1 { margin: 0; font-size: 1.25rem; }
+.direct-address { margin-top: 0; }
+.direct-console h3 { margin: 0; font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
+.direct-console small { color: var(--muted); }
+.direct-console .mode-heading form, .direct-device .section-head form { margin-block: 0; }
+.direct-pair { display: grid; grid-template-columns: 228px minmax(0, 1fr); gap: 24px; padding-top: 12px; }
+.direct-code img { display: block; max-width: 100%; height: auto; padding: 6px; border: 1px solid var(--line); border-radius: 10px; }
+.direct-code p { font-size: .875rem; }
+.direct-console :is(input:not([type=hidden], [type=checkbox])) { max-width: 100%; padding: 8px 10px; border: 1px solid #c9d1e2; border-radius: 7px; color: inherit; background: white; font: inherit; }
+.direct-code input { width: 100%; margin-top: 6px; }
+.direct-confirm label[for] { display: block; margin-bottom: 6px; font-weight: 550; }
+.direct-confirm [role=status] { margin: 0 0 12px; }
+.direct-confirm #pair-code { width: 10rem; font-variant-numeric: tabular-nums; }
+.direct-device { padding-top: 14px; margin-top: 12px; border-top: 1px solid var(--line); }
+.direct-device .section-head { align-items: center; }
+.direct-device .section-head .button, .direct-device .section-head button { white-space: nowrap; }
+.direct-error { color: #8d273f; }
+@media (max-width: 660px) {
+  .direct-pair { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .direct-code input { width: min(100%, 350px); }
+  .direct-console .panel { padding: 16px; }
+  .direct-header div { gap: 8px 12px; }
+  .direct-header div > span { padding-left: 12px; }
+}
+@media (max-width: 400px) {
+  .direct-header .account-bar { margin-left: 0; }
+  .direct-console { width: calc(100% - 24px); }
+}

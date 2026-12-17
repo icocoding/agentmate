@@ -1,0 +1,174 @@
+package lan
+
+import (
+	"crypto/subtle"
+	"errors"
+	"net"
+	"net/http"
+	"net/netip"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/icocoding/agentmate/proxy/session"
+	"github.com/icocoding/agentmate/proxy/webui"
+)
+
+type lanAdmin struct {
+	service              *lanService
+	host, endpoint, csrf string
+	console              ConsoleOptions
+	cert                 []byte
+	configPath, revision string
+	configMu             sync.Mutex
+	active               session.Config
+}
+
+func serveLANAdmin(service *lanService, address, endpoint string, cert []byte, configPath, revision string, active session.Config, console ConsoleOptions) (func(), error) {
+	bind, err := netip.ParseAddrPort(address)
+	if err != nil || bind.Addr().String() != "127.0.0.1" || bind.Port() == 0 {
+		return nil, errors.New("LAN management must bind an explicit 127.0.0.1 port")
+	}
+	csrf, err := lanToken()
+	if err != nil {
+		return nil, err
+	}
+	listener, err := net.Listen("tcp4", bind.String())
+	if err != nil {
+		return nil, err
+	}
+	handler := &lanAdmin{
+		service: service, host: bind.String(), endpoint: endpoint, csrf: csrf, cert: cert,
+		configPath: configPath, revision: revision, active: active,
+		console: console,
+	}
+	server := &http.Server{
+		Handler: handler, ReadHeaderTimeout: 4 * time.Second,
+		ReadTimeout: 5 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second,
+	}
+	go server.Serve(listener)
+	return func() { _ = server.Close() }, nil
+}
+
+func (a *lanAdmin) consoleBrand() string {
+	if a.console.Brand != "" {
+		return a.console.Brand
+	}
+	return "Agma 社区版"
+}
+
+func (a *lanAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil || host != "127.0.0.1" || r.Host != a.host {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	switch {
+	case r.URL.Path == webui.ConnectionsPath && a.console.SettingsURL != "":
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		http.Redirect(w, r, a.console.SettingsURL, http.StatusSeeOther)
+	case r.URL.Path == webui.ConnectionsPath && a.configPath != "":
+		a.connections(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == webui.DirectStatusPath:
+		edition := a.console.Edition
+		if edition == "" {
+			edition = webui.CommunityEdition
+		}
+		w.Header().Set(webui.DirectProtocolHeader, "2")
+		w.Header().Set(webui.DirectEditionHeader, edition)
+		if a.console.SettingsActive != nil && a.console.SettingsActive(r.Context()) {
+			w.Header().Set(webui.DirectSettingsDeviceHeader, a.console.SettingsDevice)
+			w.Header().Set(webui.DirectSettingsOriginHeader, a.console.SettingsOrigin)
+		} else if a.console.SettingsURL == "" && a.configPath != "" {
+			w.Header().Set(webui.DirectSettingsModeHeader, "standalone")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	case r.Method == http.MethodGet && r.URL.Path == webui.ProjectScriptPath:
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		_, _ = w.Write([]byte(webui.ProjectScript))
+	case r.Method == http.MethodGet && r.URL.Path == webui.LogoPath:
+		webui.WriteLogo(w)
+	case r.Method == http.MethodGet && r.URL.Path == "/qr.png":
+		a.service.mu.Lock()
+		defer a.service.mu.Unlock()
+		if time.Now().Before(a.service.claim.expires) && len(a.service.claim.qr) != 0 {
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(a.service.claim.qr)
+			return
+		}
+		http.NotFound(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == webui.DirectPath:
+		a.page(w, http.StatusOK, "")
+	case r.Method == http.MethodGet && r.URL.Path == webui.LegacyDirectPath:
+		http.Redirect(w, r, webui.DirectPath, http.StatusSeeOther)
+	case r.Method == http.MethodPost && (r.URL.Path == webui.DirectPath || r.URL.Path == webui.LegacyDirectPath):
+		if r.Header.Get("Origin") != "http://"+a.host {
+			http.Error(w, "需要从本机配对页面提交", http.StatusForbidden)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 32768)
+		if err := r.ParseForm(); err != nil ||
+			subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")), []byte(a.csrf)) != 1 {
+			http.Error(w, "请刷新本机配对页面", http.StatusForbidden)
+			return
+		}
+		switch r.PostForm.Get("action") {
+		case "invite":
+			err = a.service.generateInvitation(a.endpoint, a.cert, nil)
+		case "approve":
+			err = a.service.approve(r.PostForm.Get("code"), lanDevice{UseProxyProjects: true})
+		case "revoke":
+			err = a.service.revoke(r.PostForm.Get("device"))
+		case "host-profile":
+			if !projectFormFields(r.PostForm, "csrf", "action", "host_name", "host_remark") {
+				a.page(w, http.StatusBadRequest, invalidHostProfile.Error())
+				return
+			}
+			if err := a.service.saveHostProfile(r.PostForm.Get("host_name"), r.PostForm.Get("host_remark")); err != nil {
+				a.page(w, http.StatusBadRequest, "未能保存主机名称和备注。")
+				return
+			}
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			a.page(w, http.StatusBadRequest, "操作未完成。请核对配对码、二维码是否有效或设备是否仍已授权。")
+			return
+		}
+		http.Redirect(w, r, webui.DirectPath, http.StatusSeeOther)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (a *lanAdmin) page(w http.ResponseWriter, status int, message string) {
+	page := webui.DirectPage{
+		Brand: a.consoleBrand(), CSRF: a.csrf, Endpoint: a.endpoint,
+		Error: message, ShowConnections: a.configPath != "",
+	}
+	a.service.mu.Lock()
+	page.Label, page.HostName, page.HostRemark = a.service.hostName(), a.service.profile.Name, a.service.profile.Remark
+	if time.Now().Before(a.service.claim.expires) {
+		page.QR = len(a.service.claim.qr) != 0
+		page.Pending = a.service.claim.label
+		page.Invitation = a.service.claim.invitation
+	}
+	for id, device := range a.service.devices {
+		label := device.Label
+		if label == "" {
+			label = "已配对设备"
+		}
+		page.Devices = append(page.Devices, webui.Device{ID: id, Label: label})
+	}
+	a.service.mu.Unlock()
+	sort.Slice(page.Devices, func(i, j int) bool { return page.Devices[i].ID < page.Devices[j].ID })
+	webui.WriteDirect(w, status, page)
+}

@@ -1,0 +1,82 @@
+{{define "codex-mark"}}<svg class="service-mark codex" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="17" rx="4"/><path d="m6 9 3.5 3L6 15m6 0h5"/></svg>{{end}}
+{{define "harness-mark"}}<svg class="service-mark harness" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>{{end}}
+{{define "machine-icon"}}<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M7 21h10"/></svg>{{end}}
+{{define "network-icon"}}<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></svg>{{end}}
+{{define "connection-status"}}
+<dl class="connection-status{{if .Direct}} direct-status{{end}}" aria-label="连接状态">
+  {{range .Items}}{{template "connection-status-item" .}}{{end}}
+</dl>
+{{end}}
+{{define "connection-status-item"}}<div><dt>{{.Label}}</dt><dd><span class="status {{.Class}}">{{.State}}</span><small>{{.Detail}}</small></dd></div>{{end}}
+{{define "service-card"}}
+<article class="service-row">
+  {{if .Harness}}{{template "harness-mark"}}{{else}}{{template "codex-mark"}}{{end}}
+  <div>
+    <div class="service-heading"><h3>{{.Title}}{{if .Version}} <small class="desktop-version">{{.Version}}</small>{{end}}</h3>{{if .Status}}<span class="status {{.Status.Class}}">{{.Status.State}}</span>{{end}}</div>
+    {{if .Health}}<div class="desktop-state" aria-live="polite">{{range .Health}}<span class="status {{.Class}}">{{.State}}</span>{{end}}</div>{{end}}
+    <p>{{.Description}}</p>
+  </div>
+  {{if or .Actions .ManageHref}}
+  <div class="actions">{{.Actions}}{{if .ManageHref}}<a class="button secondary" href="{{.ManageHref}}">{{if .ManageLabel}}{{.ManageLabel}}{{else}}管理项目权限{{end}}</a>{{end}}</div>
+  {{end}}
+</article>
+{{end}}
+{{define "desktop-services"}}
+<section class="connection-section" id="desktop-services"{{if .ProxyID}} data-proxy="{{.ProxyID}}"{{end}}>
+  <h2>{{template "machine-icon"}}本机服务</h2>
+  <div class="features">{{range .Services}}{{template "service-card" .}}{{end}}</div>
+</section>
+{{end}}
+{{define "lan-connections"}}
+<section class="connection-section remote-services">
+  <h2>{{template "network-icon"}}内网连接</h2><p class="access-note">{{.Note}}</p>
+  <div class="features">
+    {{range .Groups}}
+    <article>
+      <div class="section-head connection-group">
+        <div class="service-heading">{{if .Harness}}{{template "harness-mark"}}{{else}}{{template "codex-mark"}}{{end}}<h3>{{.Title}}</h3></div>
+        {{if .AddHref}}<a class="button secondary" aria-label="添加{{.Title}}" href="{{.AddHref}}">添加连接</a>{{end}}
+      </div>
+      {{if .Description}}<p>{{.Description}}</p>{{end}}
+      {{if .Entries}}<ul class="connection-list">
+        {{range .Entries}}<li><a href="{{.Href}}"><span>{{.Label}}</span><span class="connection-edit">编辑</span></a></li>{{end}}
+      </ul>{{end}}
+    </article>
+    {{end}}
+  </div>
+</section>
+{{end}}
+{{define "console-back-link"}}<p class="back-link"><a href="/">返回本机控制台</a></p>{{end}}
+{{define "acp-toggle"}}<form method="post" action="/connections">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="revision" value="{{.Revision}}">
+  <input type="hidden" name="enabled" value="{{if .Enabled}}0{{else}}1{{end}}">
+  <button class="secondary" name="action" value="set-dsh-acp">{{if .Enabled}}停用 ACP 接入{{else}}启用 ACP 接入{{end}}</button>
+</form>{{end}}
+
+{{define "project-identity"}}<div class="service-heading"><h3>{{.Label}}</h3>{{if .Section}}<span class="status">{{.Section}}</span>{{end}}</div>{{end}}
+
+{{define "connection-editor"}}
+<section class="panel">
+  <form class="connection-editor" method="post" action="{{.Action}}">
+    <input type="hidden" name="action" value="save"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="id" value="{{.ID}}">
+    {{if .CSRF}}<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="revision" value="{{.Revision}}">{{end}}
+    <label for="label">显示名称</label><input id="label" name="label" value="{{.Label}}" required maxlength="160" autofocus>
+    <label for="endpoint">服务地址</label><input id="endpoint" name="endpoint" value="{{.Endpoint}}" type="url" maxlength="2048" placeholder="{{.Placeholder}}" aria-describedby="service-access" required>
+    <p class="access-note" id="service-access">{{.Hint}}</p>
+    <label for="token">{{.TokenLabel}}</label><input id="token" name="token" value="" type="password" maxlength="4096" autocomplete="new-password">
+    {{if .HasToken}}{{if .Harness}}<p>地址不变时可留空，继续使用原令牌。</p>{{else}}<label class="choice"><input type="checkbox" name="clear_token" value="1"> 清除原令牌</label><p>留空则继续使用原令牌。</p>{{end}}{{end}}
+    <div class="actions"><button>保存配置</button>{{if .RemoveHref}}<a href="{{.RemoveHref}}">删除连接</a>{{end}}</div>
+  </form>
+</section>
+{{end}}
+
+{{define "connection-removal"}}
+<section class="panel"><p>删除「{{.Label}}」后，手机将不再显示这条连接。</p>
+  <form class="actions" method="post" action="{{.Action}}">
+    <input type="hidden" name="action" value="remove"><input type="hidden" name="id" value="{{.ID}}">
+    {{if .CSRF}}<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="revision" value="{{.Revision}}">{{end}}
+    <button>确认删除</button>
+  </form>
+</section>
+{{end}}

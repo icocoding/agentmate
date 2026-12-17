@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="{{logo}}" type="image/svg+xml">
+  <title>{{if .ProjectPage}}项目权限{{else if .RemoveLANConnection}}删除连接{{else if .LANEditor}}{{.LANEditor.Title}}{{else}}连接配置{{end}} · {{.Brand}}</title>
+  <style>{{styles}}</style>
+</head>
+<body>
+{{template "console-header" .}}
+<main class="settings-console">
+  <h1>{{if .ProjectPage}}项目权限{{else if .RemoveLANConnection}}删除连接{{else if .LANEditor}}{{.LANEditor.Title}}{{else}}连接配置{{end}}</h1>
+  {{if .Error}}<p role="alert" class="direct-error notice">{{.Error}}</p>{{end}}
+  {{if .Pending}}<p role="status" class="notice">配置已保存，重启 Proxy 后生效。</p>{{end}}
+  {{if not .Unavailable}}
+    {{if .ProjectPage}}
+      {{template "project-page" .ProjectPage}}
+    {{else if .LANEditor}}
+      {{if .RemoveLANConnection}}{{template "connection-removal" .LANEditor}}{{else}}{{template "connection-editor" .LANEditor}}{{end}}
+      <p class="back-link"><a href="/connections">连接配置</a></p>
+    {{else}}
+      {{template "connection-status" .Status}}
+      {{template "desktop-services" .Desktop}}
+      {{template "lan-connections" .Network}}
+    {{end}}
+  {{end}}
+  {{if not .ProjectPage}}{{template "console-back-link"}}{{end}}
+</main>
+{{if .ProjectPage}}<script src="/assets/local-projects.js"></script>{{end}}
+</body>
+</html>
+

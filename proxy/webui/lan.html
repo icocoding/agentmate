@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="{{logo}}" type="image/svg+xml">
+  <title>本机控制台 · {{.Brand}}</title>
+  <style>{{styles}}</style>
+</head>
+<body>
+{{template "console-header" .}}
+<main class="direct-console">
+  <section class="panel connection-mode" aria-labelledby="pair-title">
+    <div class="mode-heading">
+      <h1 id="pair-title">App 直连</h1>
+      <form method="post" action="/">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button name="action" value="invite">{{if .QR}}换一个二维码{{else}}生成直连二维码{{end}}</button>
+      </form>
+    </div>
+    <p class="direct-address"><small>{{.Label}}{{if .HostRemark}} · {{.HostRemark}}{{end}} · {{.Endpoint}}</small></p>
+    {{if .Error}}<p role="alert" class="direct-error notice">{{.Error}}</p>{{end}}
+    {{if not .QR}}
+    <p>在 Agma 打开「添加连接」扫码，再在这里确认手机显示的六位配对码。</p>
+    {{else}}
+    <div class="direct-pair">
+      <div class="direct-code">
+        <img src="/qr.png" width="216" height="216" alt="Agma 本地直连二维码">
+        <p>二维码有效期为 90 秒。</p>
+        {{if .Invitation}}
+        <details class="mode-action">
+          <summary>配对链接</summary>
+          <input aria-label="配对链接" readonly value="{{.Invitation}}">
+        </details>
+        {{end}}
+      </div>
+      <form method="post" action="/" class="direct-confirm">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        {{if .Pending}}<p role="status"><span class="status warning">待确认</span> {{.Pending}}</p>{{end}}
+        <label for="pair-code">App 显示的六位配对码</label>
+        <input id="pair-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+        <p>确认后，设备可访问本机 Proxy 配置的项目。</p>
+        <div class="actions">
+          <button name="action" value="approve">确认配对</button>
+          <a class="button secondary" href="/">更新配对状态</a>
+        </div>
+      </form>
+    </div>
+    {{end}}
+    {{if .ShowConnections}}
+    <details class="mode-action">
+      <summary>编辑主机名称和备注</summary>
+      <form method="post" action="/">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="host-name">主机名称</label>
+        <input id="host-name" name="host_name" value="{{.HostName}}" placeholder="{{.Label}}" maxlength="100">
+        <label for="host-remark">备注</label>
+        <input id="host-remark" name="host_remark" value="{{.HostRemark}}" maxlength="160">
+        <div class="actions"><button name="action" value="host-profile">保存</button></div>
+      </form>
+    </details>
+    {{end}}
+  </section>
+  <section class="panel connection-mode" aria-labelledby="device-title">
+    <div class="mode-heading">
+      <h2 id="device-title">已授权设备</h2>
+      {{if .Devices}}<span class="status">{{len .Devices}} 台</span>{{end}}
+    </div>
+    {{range .Devices}}
+    <article class="direct-device">
+      <div class="section-head">
+        <div><h3>{{.Label}}</h3><small>设备编号 {{.ID}}</small></div>
+        <form method="post" action="/">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="device" value="{{.ID}}">
+          <button class="secondary" name="action" value="revoke" aria-label="撤销设备 {{.Label}}">撤销设备</button>
+        </form>
+      </div>
+    </article>
+    {{else}}<p>暂无已授权设备。</p>{{end}}
+  </section>
+</main>
+</body>
+</html>
+{{define "console-header"}}
+<header class="direct-header">
+  <div>
+    <a class="direct-brand" href="/"><img src="{{logo}}" alt="">{{.Brand}}</a>
+    <span>本机控制台</span>
+    <aside class="account-bar success">Proxy 运行中</aside>
+    {{if .ShowConnections}}<a class="button secondary" href="/connections">连接配置</a>{{end}}
+  </div>
+</header>
+{{end}}
+

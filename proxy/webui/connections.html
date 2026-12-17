@@ -1,0 +1,23 @@
+{{define "proxy-overview"}}
+<section class="proxy-overview" aria-labelledby="proxy-runtime">
+  <h2 id="proxy-runtime">本机 Proxy</h2>
+  <span class="status {{if .Running}}success{{else}}warning{{end}}">{{if .Running}}运行中{{else}}未检测到{{end}}</span>
+  {{if .Detail}}<small>{{.Detail}}</small>{{end}}
+  {{if .ConfigHref}}<a class="button" href="{{.ConfigHref}}">连接配置</a>{{end}}
+</section>
+{{end}}
+
+{{define "direct-connection"}}
+<section class="panel connection-mode" aria-labelledby="direct">
+  <div class="mode-heading">
+    <h2 id="direct">App 直连</h2>
+    <span class="status">免登录</span>
+    {{if .Href}}<a class="button secondary" href="{{.Href}}">直连配对管理</a>{{end}}
+  </div>
+  {{if .Href}}
+  <p>在 App 的「添加连接」中扫码配对，访问本机 Proxy 授权的项目和会话。</p>
+  {{else}}
+  <p>直连服务尚未启动。启动后可在这里管理二维码和设备授权。</p>
+  {{end}}
+</section>
+{{end}}

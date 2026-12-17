@@ -1,0 +1,263 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../agentmate_sessions.dart';
+import 'language.dart';
+
+/// An entry is registered by the screen that owns its action.
+class AgmaMenuItem {
+  const AgmaMenuItem({
+    required this.icon,
+    required this.title,
+    required this.onSelected,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onSelected;
+}
+
+class AgmaAppMenu extends StatefulWidget {
+  const AgmaAppMenu({
+    super.key,
+    required this.title,
+    required this.logo,
+    required this.openLink,
+    required this.connection,
+    this.externalLink,
+    this.deviceLabel,
+    this.items = const [],
+  });
+
+  final String title;
+  final Widget logo;
+  final Future<void> Function(Uri) openLink;
+  final String connection;
+  final ({IconData icon, String title, Uri uri})? externalLink;
+  final String? deviceLabel;
+  final List<AgmaMenuItem> items;
+
+  @override
+  State<AgmaAppMenu> createState() => _AgmaAppMenuState();
+}
+
+class _AgmaAppMenuState extends State<AgmaAppMenu> {
+  static const _developer = String.fromEnvironment('AGENTMATE_DEVELOPER');
+  late final Future<Map<String, String>> _info = _readInfo();
+
+  Future<Map<String, String>> _readInfo() async {
+    const channel = MethodChannel('link.agentmate.companion/private');
+    try {
+      final values =
+          await channel.invokeMapMethod<String, String>('appInfo') ?? const {};
+      return Map<String, String>.fromEntries(
+        values.entries.where((entry) => entry.value.trim().isNotEmpty),
+      );
+    } on PlatformException {
+      return const {};
+    } on MissingPluginException {
+      return const {};
+    }
+  }
+
+  void _showDetails({required bool system}) {
+    final navigator = Navigator.of(context);
+    final connection = widget.connection;
+    final label = widget.deviceLabel;
+    final info = _info;
+    navigator.push<void>(
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          appBar: AppBar(
+            title: Text(
+              system
+                  ? context.agmaText('系统信息', 'System information')
+                  : context.agmaText('关于 Agma', 'About Agma'),
+            ),
+          ),
+          body: FutureBuilder<Map<String, String>>(
+            future: info,
+            builder: (context, snapshot) {
+              final values = snapshot.data ?? const <String, String>{};
+              String field(String key) =>
+                  values[key] ??
+                  (snapshot.hasData
+                      ? context.agmaText('未获取', 'Unavailable')
+                      : context.agmaText('读取中…', 'Loading…'));
+              return ListView(
+                children: [
+                  if (system) ...[
+                    _detail(
+                      context.agmaText('操作系统', 'Operating system'),
+                      values['system'] ?? Platform.operatingSystem,
+                    ),
+                    _detail(
+                      context.agmaText('设备型号', 'Device model'),
+                      field('device'),
+                    ),
+                    _detail(
+                      context.agmaText('应用标识', 'App ID'),
+                      field('identifier'),
+                    ),
+                    _detail(
+                      context.agmaText('当前连接', 'Current connection'),
+                      connection,
+                    ),
+                    if (label case final label?)
+                      _detail(
+                        context.agmaText('连接设备', 'Connected device'),
+                        label,
+                      ),
+                  ],
+                  _detail(context.agmaText('版本', 'Version'), field('version')),
+                  _detail(
+                    context.agmaText('构建号', 'Build number'),
+                    field('build'),
+                  ),
+                  if (!system)
+                    _detail(
+                      context.agmaText('开发者', 'Developer'),
+                      _developer.isEmpty
+                          ? context.agmaText('Agma 项目组', 'Agma team')
+                          : _developer,
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _detail(String title, String value) =>
+      ListTile(title: Text(title), subtitle: Text(value));
+
+  void _openLink(Uri uri) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final errorMessage = context.agmaText(
+      '暂时无法打开链接',
+      'Could not open the link',
+    );
+    try {
+      await widget.openLink(uri);
+    } on DisplayableFailure {
+      if (messenger.mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(errorMessage)));
+      }
+    }
+  }
+
+  Future<void> _changeLanguage(AgmaLanguage language) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final errorText = context.agmaText(
+      '无法保存语言设置。',
+      'Could not save the language setting.',
+    );
+    final selected = await showDialog<Locale>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(context.agmaText('语言', 'Language')),
+        children: [
+          for (final (locale, label) in const [
+            (AgmaLanguage.english, 'English'),
+            (AgmaLanguage.chinese, '简体中文'),
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(locale),
+              child: Row(
+                children: [
+                  Expanded(child: Text(label)),
+                  if (locale == language.locale) const Icon(Icons.check),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (selected == null) return;
+    try {
+      await language.select(selected);
+    } catch (_) {
+      if (messenger.mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(errorText)));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Drawer(
+    semanticLabel: context.agmaText('Agma 菜单', 'Agma menu'),
+    child: TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      builder: (context, opacity, child) =>
+          Opacity(opacity: opacity, alwaysIncludeSemantics: true, child: child),
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            FutureBuilder<Map<String, String>>(
+              future: _info,
+              builder: (context, snapshot) => ListTile(
+                leading: widget.logo,
+                title: Text(
+                  widget.title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                subtitle: switch (snapshot.data?['version']) {
+                  final version? => Text(
+                    (context.agmaUsesChinese
+                        ? '版本 $version'
+                        : 'Version $version'),
+                  ),
+                  null => null,
+                },
+              ),
+            ),
+            const Divider(),
+            for (final item in [
+              ...widget.items,
+              AgmaMenuItem(
+                icon: Icons.info_outline_rounded,
+                title: context.agmaText('系统信息', 'System information'),
+                onSelected: () => _showDetails(system: true),
+              ),
+              AgmaMenuItem(
+                icon: Icons.badge_outlined,
+                title: context.agmaText('关于 Agma', 'About Agma'),
+                onSelected: () => _showDetails(system: false),
+              ),
+              if (widget.externalLink case final link?)
+                AgmaMenuItem(
+                  icon: link.icon,
+                  title: link.title,
+                  onSelected: () => _openLink(link.uri),
+                ),
+              if (AgmaLanguageScope.maybeOf(context)?.language
+                  case final language?)
+                AgmaMenuItem(
+                  icon: Icons.language_rounded,
+                  title: context.agmaText('语言', 'Language'),
+                  onSelected: () => _changeLanguage(language),
+                ),
+            ])
+              ListTile(
+                leading: Icon(item.icon),
+                title: Text(item.title),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  item.onSelected();
+                },
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
