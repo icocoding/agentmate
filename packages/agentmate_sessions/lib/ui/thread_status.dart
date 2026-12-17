@@ -25,6 +25,10 @@ class ThreadStatus extends StatelessWidget {
       'approval' => (context.agmaText('待审批', 'Approval required'), attention),
       'input' => (context.agmaText('等待输入', 'Waiting for input'), attention),
       'idle' => (context.agmaText('空闲', 'Idle'), colors.onSurfaceVariant),
+      'desktop' => (
+        context.agmaText('DSH Desktop 使用中', 'Open in DSH Desktop'),
+        colors.onSurfaceVariant,
+      ),
       'not_loaded' => (
         context.agmaText('未载入', 'Not loaded'),
         colors.onSurfaceVariant,
@@ -65,6 +69,7 @@ class ThreadStatus extends StatelessWidget {
             switch (status) {
               _ when stale => Icons.sync_problem_outlined,
               'running' => Icons.play_circle_fill_rounded,
+              'desktop' => Icons.desktop_mac_outlined,
               'approval' => Icons.front_hand_rounded,
               'input' => Icons.chat_bubble_outline_rounded,
               'error' || 'failed' => Icons.error_outline,

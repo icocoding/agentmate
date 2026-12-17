@@ -70,11 +70,15 @@
     <article class="direct-device">
       <div class="section-head">
         <div><h3>{{.Label}}</h3><small>设备编号 {{.ID}}</small></div>
-        <form method="post" action="/">
-          <input type="hidden" name="csrf" value="{{$.CSRF}}">
-          <input type="hidden" name="device" value="{{.ID}}">
-          <button class="secondary" name="action" value="revoke" aria-label="撤销设备 {{.Label}}">撤销设备</button>
-        </form>
+        <details class="revoke-confirm">
+          <summary aria-label="撤销设备 {{.Label}}">撤销设备</summary>
+          <form method="post" action="/">
+            <p>撤销后这台设备立即无法读取和发送，需要重新扫码配对。</p>
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="device" value="{{.ID}}">
+            <button class="secondary" name="action" value="revoke" aria-label="确认撤销 {{.Label}}">确认撤销</button>
+          </form>
+        </details>
       </div>
     </article>
     {{else}}<p>暂无已授权设备。</p>{{end}}

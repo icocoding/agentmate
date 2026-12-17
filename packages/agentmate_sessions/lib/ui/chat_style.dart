@@ -13,9 +13,6 @@ class ConversationTheme extends StatelessWidget {
       surfaceContainerLow: dark ? const Color(0xff222225) : null,
       surfaceContainerHigh: dark ? const Color(0xff2b2b2e) : null,
       outlineVariant: dark ? const Color(0xff3b3b40) : null,
-      primary: dark ? const Color(0xff82afff) : const Color(0xff255bc2),
-      onPrimary: dark ? const Color(0xff10274b) : null,
-      primaryContainer: dark ? const Color(0xff263a5b) : null,
     );
     return Theme(
       data: base.copyWith(

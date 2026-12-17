@@ -77,6 +77,7 @@ class _ProjectFilesState extends State<ProjectFilesScreen> {
       setState(() {
         if (!more) _entries.clear();
         for (final entry in entries) {
+          if (_isSystemFile(entry.name)) continue;
           _entries[entry.name] = entry;
         }
         _cursor = next == requested ? null : next;
@@ -191,6 +192,8 @@ class _ProjectFilesState extends State<ProjectFilesScreen> {
                             leading: Icon(
                               entry.directory
                                   ? Icons.folder_outlined
+                                  : _isImage(entry.name)
+                                  ? Icons.image_outlined
                                   : Icons.description_outlined,
                             ),
                             title: Text(entry.name),
@@ -209,3 +212,15 @@ class _ProjectFilesState extends State<ProjectFilesScreen> {
     );
   }
 }
+
+/// Operating system metadata that is never useful to open from the phone.
+bool _isSystemFile(String name) =>
+    name == '.DS_Store' ||
+    name == 'Thumbs.db' ||
+    name == 'desktop.ini' ||
+    name.startsWith('._');
+
+bool _isImage(String name) => RegExp(
+  r'\.(png|jpe?g|gif|webp|heic|bmp|svg)$',
+  caseSensitive: false,
+).hasMatch(name);

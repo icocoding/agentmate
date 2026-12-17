@@ -542,3 +542,26 @@ func TestDSHRosterReadScope(t *testing.T) {
 		t.Fatal("removing the native session from its Desktop project did not revoke access")
 	}
 }
+
+func TestDSHSummaryDistinguishesDesktopUseFromRunningTurn(t *testing.T) {
+	project := Project{ID: "p"}
+	cases := []struct {
+		name      string
+		row       dsh.Session
+		execution dshExecution
+		approvals int
+		want      string
+	}{
+		{"idle", dsh.Session{ID: "s"}, dshExecution{}, 0, "idle"},
+		{"open in desktop", dsh.Session{ID: "s", Busy: true}, dshExecution{}, 0, "desktop"},
+		{"desktop turn", dsh.Session{ID: "s", Busy: true, OpenTurn: "3"}, dshExecution{}, 0, "running"},
+		{"proxy turn", dsh.Session{ID: "s"}, dshExecution{Turn: "1"}, 0, "running"},
+		{"approval", dsh.Session{ID: "s", Busy: true}, dshExecution{Turn: "1"}, 1, "approval"},
+	}
+	for _, c := range cases {
+		got := dshSummary(project, c.row, true, c.execution, c.approvals)["run_status"]
+		if got != c.want {
+			t.Errorf("%s: run_status = %v, want %s", c.name, got, c.want)
+		}
+	}
+}

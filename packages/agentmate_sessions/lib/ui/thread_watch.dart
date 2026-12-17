@@ -296,12 +296,15 @@ class WatchedChatsScreen<T extends Object> extends StatelessWidget {
                   onRetry: () => feed.refresh(force: true),
                 )
               else if (feed.loaded && feed.rows.isEmpty)
-                ListTile(
-                  title: Text(
-                    context.agmaText(
-                      '在会话菜单里选择「关注会话」',
-                      'Select Watch conversation in the conversation menu',
-                    ),
+                EmptyStateNotice(
+                  icon: Icons.bookmark_outline,
+                  title: context.agmaText(
+                    '还没有关注的会话',
+                    'No watched conversations yet',
+                  ),
+                  body: context.agmaText(
+                    '打开 Codex Desktop 会话，在右上角菜单选择「关注会话」。需要授权时会在这里提醒你。',
+                    'Open a Codex Desktop conversation and choose Watch conversation from the menu. Approval requests will show up here.',
                   ),
                 ),
               for (final row in feed.rows)

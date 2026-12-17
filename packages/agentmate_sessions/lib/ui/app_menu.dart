@@ -28,6 +28,7 @@ class AgmaAppMenu extends StatefulWidget {
     required this.connection,
     this.externalLink,
     this.deviceLabel,
+    this.license,
     this.items = const [],
   });
 
@@ -37,6 +38,9 @@ class AgmaAppMenu extends StatefulWidget {
   final String connection;
   final ({IconData icon, String title, Uri uri})? externalLink;
   final String? deviceLabel;
+
+  /// Shown on the About page, e.g. the open source license name.
+  final String? license;
   final List<AgmaMenuItem> items;
 
   @override
@@ -67,6 +71,11 @@ class _AgmaAppMenuState extends State<AgmaAppMenu> {
     final connection = widget.connection;
     final label = widget.deviceLabel;
     final info = _info;
+    final openLink = widget.openLink;
+    final appTitle = widget.title;
+    final logo = widget.logo;
+    final license = widget.license;
+    final externalLink = widget.externalLink;
     navigator.push<void>(
       MaterialPageRoute(
         builder: (context) => Scaffold(
@@ -86,8 +95,29 @@ class _AgmaAppMenuState extends State<AgmaAppMenu> {
                   (snapshot.hasData
                       ? context.agmaText('未获取', 'Unavailable')
                       : context.agmaText('读取中…', 'Loading…'));
+              final summary = [
+                '$appTitle ${field('version')} (${field('build')})',
+                '${values['system'] ?? Platform.operatingSystem} · ${field('device')}',
+                field('identifier'),
+                connection,
+                ?label,
+              ].join('\n');
               return ListView(
                 children: [
+                  if (!system)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+                      child: Row(
+                        children: [
+                          logo,
+                          const SizedBox(width: 12),
+                          Text(
+                            appTitle,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ],
+                      ),
+                    ),
                   if (system) ...[
                     _detail(
                       context.agmaText('操作系统', 'Operating system'),
@@ -116,12 +146,73 @@ class _AgmaAppMenuState extends State<AgmaAppMenu> {
                     context.agmaText('构建号', 'Build number'),
                     field('build'),
                   ),
-                  if (!system)
+                  if (!system) ...[
                     _detail(
                       context.agmaText('开发者', 'Developer'),
                       _developer.isEmpty
                           ? context.agmaText('Agma 项目组', 'Agma team')
                           : _developer,
+                    ),
+                    if (license case final license?)
+                      _detail(
+                        context.agmaText('许可证', 'License'),
+                        license,
+                      ),
+                    if (externalLink case final link?)
+                      ListTile(
+                        title: Text(context.agmaText('源代码', 'Source code')),
+                        subtitle: Text(link.uri.toString()),
+                        trailing: const Icon(Icons.open_in_new_rounded),
+                        onTap: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          final failed = context.agmaText(
+                            '暂时无法打开链接',
+                            'Could not open the link',
+                          );
+                          try {
+                            await openLink(link.uri);
+                          } on DisplayableFailure {
+                            messenger.showSnackBar(
+                              SnackBar(content: Text(failed)),
+                            );
+                          }
+                        },
+                      ),
+                    ListTile(
+                      title: Text(
+                        context.agmaText('开源组件许可', 'Open source licenses'),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => showLicensePage(
+                        context: context,
+                        applicationName: appTitle,
+                        applicationVersion: values['version'],
+                      ),
+                    ),
+                  ] else
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.copy_rounded),
+                        label: Text(
+                          context.agmaText('复制全部信息', 'Copy all details'),
+                        ),
+                        onPressed: snapshot.hasData
+                            ? () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                final copied = context.agmaText(
+                                  '已复制，可粘贴到问题反馈中',
+                                  'Copied. Paste it into your issue report.',
+                                );
+                                await Clipboard.setData(
+                                  ClipboardData(text: summary),
+                                );
+                                messenger.showSnackBar(
+                                  SnackBar(content: Text(copied)),
+                                );
+                              }
+                            : null,
+                      ),
                     ),
                 ],
               );

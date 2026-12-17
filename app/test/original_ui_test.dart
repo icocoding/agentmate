@@ -594,8 +594,8 @@ void main() {
     await tester.pumpWidget(AgmaApp(platform: platform));
     await tester.pumpAndSettle();
     expect(find.text('测试电脑'), findsOneWidget);
-    expect(find.text('测试电脑 · Codex'), findsOneWidget);
-    final status = tester.getCenter(find.text('Unable to connect'));
+    expect(find.text('Codex Desktop'), findsNothing);
+    final status = tester.getCenter(find.text('Offline'));
     final menu = tester.getCenter(find.byTooltip('Device settings'));
     expect(menu.dx, greaterThan(status.dx));
     expect(menu.dy, closeTo(status.dy, 1));

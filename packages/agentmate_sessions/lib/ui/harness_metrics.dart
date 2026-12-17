@@ -146,20 +146,9 @@ class _BalanceSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unavailable = context.agmaText('未提供', 'Not provided');
     final theme = Theme.of(context);
-    Widget cell(String text, {bool heading = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Text(
-        text,
-        style: heading
-            ? theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              )
-            : theme.textTheme.bodyMedium,
-      ),
-    );
-
+    // DSH ACP does not report balance or charges yet; say so once instead of
+    // filling every field with a placeholder.
     return _MetricSheet(
       title: context.agmaText('DeepSeek 余额', 'DeepSeek balance'),
       children: [
@@ -167,46 +156,15 @@ class _BalanceSheet extends StatelessWidget {
           context.agmaText('数据来源 · DSH ACP', 'Source · DSH ACP'),
           style: theme.textTheme.labelMedium,
         ),
-        const SizedBox(height: 4),
-        _metric(context.agmaText('充值余额', 'Paid balance'), unavailable),
-        _metric(context.agmaText('赠金余额', 'Bonus balance'), unavailable),
-        _metric(
-          context.agmaText('今日账号 Token', 'Today\'s account tokens'),
-          unavailable,
-        ),
-        const Divider(height: 24),
+        const SizedBox(height: 12),
         Text(
-          context.agmaText('今日扣费明细', 'Today\'s charges'),
-          style: theme.textTheme.titleSmall,
-        ),
-        _metric(context.agmaText('模型费', 'Model cost'), unavailable),
-        _metric(context.agmaText('工具费', 'Tool cost'), unavailable),
-        Table(
-          key: const ValueKey('dsh-acp-tool-billing'),
-          columnWidths: const {
-            0: FlexColumnWidth(1.3),
-            1: FlexColumnWidth(1),
-            2: FlexColumnWidth(1),
-          },
-          children: [
-            TableRow(
-              children: [
-                cell(context.agmaText('工具', 'Tool'), heading: true),
-                cell(
-                  context.agmaText('计费次数', 'Billable requests'),
-                  heading: true,
-                ),
-                cell(context.agmaText('金额', 'Amount'), heading: true),
-              ],
-            ),
-            for (final tool in [
-              context.agmaText('网页搜索', 'Web search'),
-              context.agmaText('网页抓取', 'Fetch web page'),
-            ])
-              TableRow(
-                children: [cell(tool), cell(unavailable), cell(unavailable)],
-              ),
-          ],
+          context.agmaText(
+            '当前版本的 DSH 还没有提供余额和扣费数据。可以在 DeepSeek 开放平台查看账户余额。',
+            'This DSH version does not report balance or charges yet. Check your balance on the DeepSeek platform.',
+          ),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );

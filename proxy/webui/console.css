@@ -161,3 +161,9 @@ main > .connection-status {
   .project-permission-switch .switch-track { border-color: ButtonText; }
   .project-permission-switch .switch-track::before { background: ButtonText; }
 }
+.revoke-confirm { text-align: right; }
+.revoke-confirm summary { list-style: none; cursor: pointer; font-weight: 600; color: var(--accent); padding: 6px 0; }
+.revoke-confirm summary::-webkit-details-marker { display: none; }
+.revoke-confirm[open] summary { color: inherit; font-weight: 400; }
+.revoke-confirm form { margin-top: 6px; }
+.revoke-confirm p { margin: 0 0 8px; font-size: 13px; max-width: 260px; margin-left: auto; }

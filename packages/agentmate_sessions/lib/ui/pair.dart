@@ -11,6 +11,7 @@ class LanPairGuide extends StatelessWidget {
     this.paste,
     this.verification,
     this.error,
+    this.installHelp,
   });
 
   final bool busy;
@@ -18,6 +19,9 @@ class LanPairGuide extends StatelessWidget {
   final VoidCallback? paste;
   final String? verification;
   final Widget? error;
+
+  /// Opens setup instructions for people who have not installed Agma Proxy.
+  final VoidCallback? installHelp;
 
   @override
   Widget build(BuildContext context) {
@@ -45,8 +49,8 @@ class LanPairGuide extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 context.agmaText(
-                  '手机能访问电脑的局域网地址或公网 IPv4 时，扫码即可通过 HTTPS 连接本机 Proxy，无需 Agma 账号。配对后可访问 Proxy 授权的项目和会话。',
-                  'When your phone can reach your computer’s LAN address or public IPv4 address, scan the QR code to connect to Agma Proxy over HTTPS. You can access the projects and conversations shared by the Proxy without an Agma account.',
+                  '手机和电脑连在同一个局域网时，扫码即可通过 HTTPS 连接电脑上的 Agma Proxy，无需 Agma 账号。配对后可访问 Proxy 授权的项目和会话。',
+                  'When your phone and computer are on the same local network, scan the QR code to connect to Agma Proxy over HTTPS. No Agma account is needed. After pairing you can open the projects and conversations the Proxy shares.',
                 ),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -91,14 +95,53 @@ class LanPairGuide extends StatelessWidget {
                   ],
                 ),
               ),
+              if (installHelp case final help?)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: help,
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: Text(
+                      context.agmaText(
+                        '还没有安装 Agma Proxy？查看安装说明',
+                        'No Agma Proxy yet? See setup instructions',
+                      ),
+                    ),
+                  ),
+                ),
               if (verification case final code?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Text(
-                    (context.agmaUsesChinese
-                        ? '请在电脑上核对配对码 $code'
-                        : 'Verify pairing code $code on your computer'),
-                    style: theme.textTheme.titleMedium,
+                Card.filled(
+                  margin: const EdgeInsets.only(top: 16),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 16,
+                      horizontal: 20,
+                    ),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Column(
+                        children: [
+                          Text(
+                            context.agmaText(
+                              '在电脑上输入并确认这个配对码',
+                              'Enter and confirm this code on your computer',
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          SelectableText(
+                            code,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.displaySmall?.copyWith(
+                              letterSpacing: 6,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ?error,

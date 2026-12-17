@@ -47,8 +47,8 @@ String errorText(Object? error, {bool chinese = true}) => switch (error) {
         : 'Your computer rejected this device. Pair it again.'),
   SessionFailure(code: 'NETWORK_ERROR') =>
     (chinese
-        ? '无法连接电脑。请检查本地网络。'
-        : 'Could not connect to your computer. Check your local network.'),
+        ? '无法连接电脑。请确认手机和电脑在同一网络，且电脑上的 Agma Proxy 正在运行。'
+        : 'Could not connect to your computer. Make sure both are on the same network and Agma Proxy is running.'),
   SessionFailure(code: 'FORBIDDEN') =>
     (chinese ? '电脑尚未授权此操作。' : 'Your computer has not authorized this action.'),
   SessionFailure(code: 'HOST_NOT_READY') =>
@@ -670,6 +670,55 @@ class _DirectConnectionsState extends State<DirectConnections>
     if (mounted) setState(() {});
   }
 
+  Widget hostCard(LanDevice device) =>
+      FutureBuilder<({int version, String label, String remark})>(
+        future: checks.putIfAbsent(device.token, () => hostInfo(device)),
+        builder: (context, snapshot) {
+          final name = snapshot.data?.label ?? device.label;
+          final codex = ui.GatewayConnection('local-codex', '$name · Codex');
+          final revoked =
+              snapshot.error is SessionFailure &&
+              (snapshot.error! as SessionFailure).code == 'UNAUTHORIZED';
+          return ui.ConnectionGroup(
+            label: name,
+            remark: snapshot.data?.remark ?? device.remark,
+            online: snapshot.hasData,
+            status: snapshot.connectionState != ConnectionState.done
+                ? context.agmaText('检查中', 'Checking')
+                : snapshot.hasData
+                ? context.agmaText('在线', 'Online')
+                : revoked
+                ? context.agmaText('已撤销', 'Revoked')
+                : context.agmaText('离线', 'Offline'),
+            menu: PopupMenuButton<String>(
+              tooltip: context.agmaText('设备设置', 'Device settings'),
+              onSelected: (_) => forget(device),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'forget',
+                  child: Text(context.agmaText('移除此设备', 'Remove this device')),
+                ),
+              ],
+            ),
+            onTap: refresh,
+            children: ui.RemoteConnections(
+              key: ValueKey(device.token),
+              read: () => connectionSources(device),
+              refresh: sourceRefresh,
+              onRetry: revoked ? pair : refresh,
+              retryLabel: revoked
+                  ? context.agmaText('重新配对', 'Pair again')
+                  : null,
+              localProjectsName: 'Codex Desktop',
+              onLocalProjects: () => open(device, codex),
+              onOpenSource: (source) => open(device, source),
+              failureMessage: (context, error) =>
+                  errorText(error, chinese: context.agmaUsesChinese),
+            ),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) => widget.builder(context, (
     hasHosts: store.devices.isNotEmpty,
@@ -690,66 +739,28 @@ class _DirectConnectionsState extends State<DirectConnections>
         )
       else ...[
         const SizedBox(height: 18),
-        for (final device in store.devices)
-          Padding(
-            key: ValueKey(device.token),
-            padding: const EdgeInsets.only(bottom: 10),
-            child: ui.ConnectionHostSection(
-              title: context.agmaText('直连模式', 'Direct Connect'),
-              hosts: [
-                FutureBuilder<({int version, String label, String remark})>(
-                  future: checks.putIfAbsent(
-                    device.token,
-                    () => hostInfo(device),
-                  ),
-                  builder: (context, snapshot) {
-                    final name = snapshot.data?.label ?? device.label;
-                    final codex = ui.GatewayConnection(
-                      'local-codex',
-                      '$name · Codex',
-                    );
-                    return ui.ConnectionGroup(
-                      label: name,
-                      remark: snapshot.data?.remark ?? device.remark,
-                      online: snapshot.hasData,
-                      status: snapshot.connectionState != ConnectionState.done
-                          ? context.agmaText('检查中', 'Checking')
-                          : snapshot.hasData
-                          ? context.agmaText('在线', 'Online')
-                          : context.agmaText('无法连接', 'Unable to connect'),
-                      menu: PopupMenuButton<String>(
-                        tooltip: context.agmaText('设备设置', 'Device settings'),
-                        onSelected: (_) => forget(device),
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: 'forget',
-                            child: Text(
-                              context.agmaText('移除此设备', 'Remove this device'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      onTap: refresh,
-                      children: ui.RemoteConnections(
-                        key: ValueKey(device.token),
-                        read: () => connectionSources(device),
-                        refresh: sourceRefresh,
-                        localProjectsName: codex.label,
-                        onLocalProjects: () => open(device, codex),
-                        onOpenSource: (source) => open(device, source),
-                        failureMessage: (context, error) =>
-                            errorText(error, chinese: context.agmaUsesChinese),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
+        ui.ConnectionHostSection(
+          title: context.agmaText('直连模式', 'Direct Connect'),
+          hosts: [
+            for (final device in store.devices)
+              Padding(
+                key: ValueKey(device.token),
+                padding: const EdgeInsets.only(bottom: 10),
+                child: hostCard(device),
+              ),
+          ],
+        ),
       ],
     ],
   ));
 }
+
+/// Setup steps for Agma Proxy in the public repository README.
+final proxySetupGuide = Uri.https(
+  'github.com',
+  '/icocoding/agentmate',
+  null,
+).replace(fragment: '连接电脑');
 
 class PairingGuide extends StatefulWidget {
   const PairingGuide(this.platform, this.client, this.store, {super.key});
@@ -802,6 +813,11 @@ class _PairingGuideState extends State<PairingGuide> {
       ),
     ),
     verification: code,
+    installHelp: () => unawaited(
+      widget.platform
+          .openMessageLink(proxySetupGuide)
+          .catchError((Object _) {}),
+    ),
     error: failure == null
         ? null
         : Padding(
@@ -1175,11 +1191,21 @@ class _ThreadsState extends State<Threads> {
             ),
           if (!loading && snapshot.data != null) ...[
             if (snapshot.data!.rows.isEmpty)
-              Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  context.agmaText('暂无可访问的会话。', 'No accessible conversations.'),
+              ui.EmptyStateNotice(
+                icon: Icons.forum_outlined,
+                title: context.agmaText(
+                  '还没有可显示的会话',
+                  'No conversations to show yet',
                 ),
+                body: widget.project.isDsh || isCLIProject(widget.project)
+                    ? context.agmaText(
+                        '可以在下方开启新会话。',
+                        'Start a new conversation below.',
+                      )
+                    : context.agmaText(
+                        '手机只显示电脑已授权的会话。在电脑的 Agma Proxy 本机控制台「连接配置」里授权，或在下方开启新会话。',
+                        'Only conversations your computer has shared appear here. Share them under Connection Configuration in the Agma Proxy console, or start a new conversation below.',
+                      ),
               ),
             for (final thread in snapshot.data!.rows)
               ui.ThreadTile(
@@ -1321,7 +1347,7 @@ class _ConversationState extends State<Conversation> {
   bool get requiresMode =>
       activeTurn != null ||
       usesDesktopSettings ||
-      const {'running', 'approval', 'input'}.contains(thread?.status);
+      const {'running', 'desktop', 'approval', 'input'}.contains(thread?.status);
   bool get readyToSend =>
       conversion == null &&
       (editing != null ||

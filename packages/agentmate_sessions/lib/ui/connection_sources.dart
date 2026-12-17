@@ -26,6 +26,7 @@ class RemoteConnections extends StatefulWidget {
     required this.read,
     required this.refresh,
     this.onRetry,
+    this.retryLabel,
     this.onLocalProjects,
     this.localProjectsName = 'Codex',
     this.failureMessage,
@@ -35,6 +36,7 @@ class RemoteConnections extends StatefulWidget {
   final Future<List<GatewayConnection>> Function() read;
   final int refresh;
   final VoidCallback? onRetry;
+  final String? retryLabel;
   final VoidCallback? onLocalProjects;
   final String localProjectsName;
   final String Function(BuildContext, Object?)? failureMessage;
@@ -90,17 +92,11 @@ class _RemoteConnectionsState extends State<RemoteConnections> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(switch (local?.status) {
-                    'ready' => context.agmaText(
-                      'Codex Desktop · 可用',
-                      'Codex Desktop · Available',
-                    ),
-                    'unavailable' => context.agmaText(
-                      'Codex Desktop · 未就绪',
-                      'Codex Desktop · Not ready',
-                    ),
+                    'ready' => context.agmaText('可用', 'Available'),
+                    'unavailable' => context.agmaText('未就绪', 'Not ready'),
                     _ => context.agmaText(
-                      'Codex Desktop · 项目与会话',
-                      'Codex Desktop · Projects and conversations',
+                      '项目与会话',
+                      'Projects and conversations',
                     ),
                   }),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -116,9 +112,9 @@ class _RemoteConnectionsState extends State<RemoteConnections> {
         final message =
             widget.failureMessage?.call(context, snapshot.error) ??
             context.agmaText('无法获取连接源', 'Could not get connection source');
+        // Services are unknown while the host is unreachable, so none are listed.
         return Column(
           children: [
-            ?localTile,
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Semantics(
@@ -135,7 +131,9 @@ class _RemoteConnectionsState extends State<RemoteConnections> {
                               _request = request;
                             });
                           },
-                      child: Text(context.agmaText('重试', 'Retry')),
+                      child: Text(
+                        widget.retryLabel ?? context.agmaText('重试', 'Retry'),
+                      ),
                     ),
                   ],
                 ),
@@ -160,10 +158,7 @@ class _RemoteConnectionsState extends State<RemoteConnections> {
                 leading: const Icon(Icons.hub_outlined),
                 title: Text(entry.label),
                 subtitle: Text(
-                  context.agmaText(
-                    '查看和继续 DSH Desktop 会话',
-                    'View and continue DSH Desktop conversations',
-                  ),
+                  context.agmaText('项目与会话', 'Projects and conversations'),
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => widget.onOpenSource(entry),

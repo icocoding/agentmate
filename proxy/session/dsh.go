@@ -133,8 +133,13 @@ func (e *Engine) nativeDSH(ctx context.Context, project Project, native string) 
 
 func dshSummary(project Project, row dsh.Session, send bool, execution dshExecution, approvals int) map[string]any {
 	status := "idle"
-	if row.Busy || execution.Turn != "" {
+	switch {
+	case execution.Turn != "", row.Busy && row.OpenTurn != "":
 		status = "running"
+	case row.Busy:
+		// DSH Desktop holds the session lock while the conversation is open
+		// there; without an open turn nothing is running.
+		status = "desktop"
 	}
 	if send && approvals > 0 {
 		status = "approval"

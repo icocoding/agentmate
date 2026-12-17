@@ -84,11 +84,11 @@ class ProjectTitle extends StatelessWidget {
       null =>
         loading
             ? context.agmaText('连接中…', 'Connecting…')
-            : context.agmaText('已连接', 'Connected'),
+            : context.agmaText('在线', 'Online'),
       'UNAUTHORIZED' ||
       'FORBIDDEN' => context.agmaText('授权受限', 'Limited access'),
       'CONNECTOR_OFFLINE' || 'NETWORK_ERROR' || 'REMOTE_HOST_UNAVAILABLE' =>
-        context.agmaText('连接不可达', 'Connection unreachable'),
+        context.agmaText('离线', 'Offline'),
       _ => context.agmaText('连接异常', 'Connection error'),
     };
     final theme = Theme.of(context);
@@ -292,11 +292,24 @@ class ThreadTile extends StatelessWidget {
   }
 }
 
-String agmaDisplayTime(BuildContext context, DateTime timestamp) {
+/// Recent times read as "Today 23:14" or "Yesterday 09:02"; older ones keep
+/// the date, without the year when it is the current one.
+String agmaDisplayTime(BuildContext context, DateTime timestamp, {DateTime? now}) {
   final local = timestamp.toLocal();
   final localization = MaterialLocalizations.of(context);
-  return '${localization.formatShortDate(local)}  '
-      '${localization.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+  final time = localization.formatTimeOfDay(
+    TimeOfDay.fromDateTime(local),
+    alwaysUse24HourFormat: true,
+  );
+  final today = DateUtils.dateOnly(now ?? DateTime.now());
+  final day = DateUtils.dateOnly(local);
+  final age = today.difference(day).inDays;
+  if (age == 0) return '${context.agmaText('今天', 'Today')} $time';
+  if (age == 1) return '${context.agmaText('昨天', 'Yesterday')} $time';
+  final date = day.year == today.year
+      ? localization.formatShortMonthDay(local)
+      : localization.formatShortDate(local);
+  return '$date $time';
 }
 
 class ConnectionGroup extends StatelessWidget {
