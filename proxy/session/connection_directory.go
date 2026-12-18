@@ -1,8 +1,14 @@
 package session
 
-import "github.com/icocoding/agentmate/proxy/connection"
+import (
+	"context"
+	"time"
 
-func (e *Engine) connectionDirectory(grants *map[string]Grant, managed bool) Result {
+	"github.com/icocoding/agentmate/proxy/codex"
+	"github.com/icocoding/agentmate/proxy/connection"
+)
+
+func (e *Engine) connectionDirectory(ctx context.Context, grants *map[string]Grant, managed bool) Result {
 	visible := map[string]bool{}
 	localDSH := false
 	for _, project := range e.Projects() {
@@ -39,5 +45,29 @@ func (e *Engine) connectionDirectory(grants *map[string]Grant, managed bool) Res
 	if e.host.Connected() {
 		status = "ready"
 	}
-	return success(map[string]any{"local_codex_status": status, "connections": rows})
+	reply := map[string]any{"local_codex_status": status, "connections": rows}
+	if status == "ready" {
+		e.describeCodexAccount(ctx, reply)
+	}
+	return success(reply)
+}
+
+// describeCodexAccount reports the login the App Server serves and, when the
+// desktop has since signed in to another account, the login it will switch
+// to once the App Server restarts.
+func (e *Engine) describeCodexAccount(ctx context.Context, reply map[string]any) {
+	query, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	host, err := codex.HostAccount(query, e.host.Call)
+	if err != nil || (host.Email == "" && host.Plan == "") {
+		return
+	}
+	reply["local_codex_account"] = accountFields(host)
+	if login, ok := codex.DesktopLogin(); ok && host.ID != "" && login.ID != host.ID {
+		reply["local_codex_login"] = accountFields(login)
+	}
+}
+
+func accountFields(account codex.Account) map[string]string {
+	return map[string]string{"email": account.Email, "plan": account.Plan}
 }

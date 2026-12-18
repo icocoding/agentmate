@@ -1,11 +1,14 @@
 package codex
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const (
@@ -23,6 +26,11 @@ func DesktopProjectSections(projects []DesktopProject) map[string]string {
 			return nil
 		}
 		home = filepath.Join(user, ".codex")
+	}
+	// Current desktops keep sidebar state in SQLite; the JSON file is only
+	// updated by older releases and goes stale once the database exists.
+	if data, ok := sqliteDesktopState(filepath.Join(home, ".codex-global-state.sqlite")); ok {
+		return desktopProjectSections(data, projects)
 	}
 	file, err := os.Open(filepath.Join(home, ".codex-global-state.json"))
 	if err != nil {
@@ -104,4 +112,51 @@ func desktopProjectSections(data []byte, projects []DesktopProject) map[string]s
 		}
 	}
 	return groups
+}
+
+const sqliteDesktopStateQuery = `SELECT scope, key, value FROM settings WHERE
+ (scope = 'global' AND key IN ('electron-renderer-content-owner', 'app-server-project-id-by-legacy-project-id-by-host'))
+ OR (scope LIKE 'electron-owner-atoms:%' AND key = 'sidebar-custom-sections-v3')`
+
+// sqliteDesktopState rebuilds the subset of the legacy JSON layout that
+// desktopProjectSections reads from the desktop's settings database.
+func sqliteDesktopState(path string) ([]byte, bool) {
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return nil, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/usr/bin/sqlite3", "-readonly", "-json", path, sqliteDesktopStateQuery).Output()
+	if err != nil || len(out) > maxSidebarStateBytes {
+		return nil, false
+	}
+	return desktopStateRows(out)
+}
+
+func desktopStateRows(out []byte) ([]byte, bool) {
+	var rows []struct{ Scope, Key, Value string }
+	if len(strings.TrimSpace(string(out))) == 0 {
+		rows = nil
+	} else if json.Unmarshal(out, &rows) != nil {
+		return nil, false
+	}
+	state := map[string]any{}
+	for _, row := range rows {
+		if !json.Valid([]byte(row.Value)) {
+			continue
+		}
+		value := json.RawMessage(row.Value)
+		if row.Scope == "global" {
+			state[row.Key] = value
+			continue
+		}
+		atoms, _ := state[row.Scope].(map[string]json.RawMessage)
+		if atoms == nil {
+			atoms = map[string]json.RawMessage{}
+			state[row.Scope] = atoms
+		}
+		atoms[row.Key] = value
+	}
+	data, err := json.Marshal(state)
+	return data, err == nil
 }

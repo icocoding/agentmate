@@ -74,7 +74,12 @@ class TestClient extends LanClient {
     Json parameters, {
     String? requestID,
   }) async => switch (method) {
-    'connections.list' => {'local_codex_status': 'ready', 'connections': []},
+    'connections.list' => {
+      'local_codex_status': 'ready',
+      'local_codex_account': {'email': 'old@example.com', 'plan': 'prolite'},
+      'local_codex_login': {'email': 'new@example.com', 'plan': 'free'},
+      'connections': [],
+    },
     'watches.list' => {'watches': []},
     _ => throw const SessionFailure('METHOD_NOT_SUPPORTED'),
   };
@@ -106,6 +111,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Available · old@example.com · Pro Lite'), findsOneWidget);
+    expect(
+      find.textContaining('switched to new@example.com · Free'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Add connection'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Scan QR code'));

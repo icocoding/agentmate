@@ -604,6 +604,10 @@ class _DirectConnectionsState extends State<DirectConnections>
               'local-codex',
               'Codex Desktop',
               status: status,
+              account: ui.codexAccountLabel(connections['local_codex_account']),
+              pendingAccount: ui.codexAccountLabel(
+                connections['local_codex_login'],
+              ),
             ),
           ...rows(connections, 'connections', ui.GatewayConnection.fromJson),
         ];
@@ -1347,7 +1351,12 @@ class _ConversationState extends State<Conversation> {
   bool get requiresMode =>
       activeTurn != null ||
       usesDesktopSettings ||
-      const {'running', 'desktop', 'approval', 'input'}.contains(thread?.status);
+      const {
+        'running',
+        'desktop',
+        'approval',
+        'input',
+      }.contains(thread?.status);
   bool get readyToSend =>
       conversion == null &&
       (editing != null ||

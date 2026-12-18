@@ -6,7 +6,14 @@ import 'language.dart';
 const localHarness = 'local-harness';
 
 class GatewayConnection {
-  const GatewayConnection(this.kind, this.label, {this.id, this.status});
+  const GatewayConnection(
+    this.kind,
+    this.label, {
+    this.id,
+    this.status,
+    this.account,
+    this.pendingAccount,
+  });
 
   factory GatewayConnection.fromJson(Json json) => GatewayConnection(
     field(json, 'kind'),
@@ -18,7 +25,40 @@ class GatewayConnection {
   final String label;
   final String? id;
   final String? status;
+
+  /// The login the local Codex service is serving, such as "a@b.com · Plus".
+  final String? account;
+
+  /// A newer desktop login that applies once the Codex service restarts.
+  final String? pendingAccount;
 }
+
+/// Formats a Codex login for display; returns null when nothing is known.
+String? codexAccountLabel(Object? value) {
+  if (value is! Map) return null;
+  final email = value['email'] is String
+      ? (value['email'] as String).trim()
+      : '';
+  final plan = value['plan'] is String ? (value['plan'] as String).trim() : '';
+  final parts = [
+    if (email.isNotEmpty) email,
+    if (plan.isNotEmpty) codexPlanName(plan),
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
+
+String codexPlanName(String plan) => switch (plan.toLowerCase()) {
+  'free' => 'Free',
+  'go' => 'Go',
+  'plus' => 'Plus',
+  'pro' => 'Pro',
+  'prolite' => 'Pro Lite',
+  'team' => 'Team',
+  'business' => 'Business',
+  'enterprise' => 'Enterprise',
+  'edu' => 'Edu',
+  _ => plan,
+};
 
 class RemoteConnections extends StatefulWidget {
   const RemoteConnections({
@@ -91,14 +131,32 @@ class _RemoteConnectionsState extends State<RemoteConnections> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  subtitle: Text(switch (local?.status) {
-                    'ready' => context.agmaText('可用', 'Available'),
-                    'unavailable' => context.agmaText('未就绪', 'Not ready'),
-                    _ => context.agmaText(
-                      '项目与会话',
-                      'Projects and conversations',
-                    ),
-                  }),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(switch (local?.status) {
+                        'ready' => [
+                          context.agmaText('可用', 'Available'),
+                          ?local?.account,
+                        ].join(' · '),
+                        'unavailable' => context.agmaText('未就绪', 'Not ready'),
+                        _ => context.agmaText(
+                          '项目与会话',
+                          'Projects and conversations',
+                        ),
+                      }),
+                      if (local?.pendingAccount case final pending?)
+                        Text(
+                          context.agmaText(
+                            '电脑上的 Codex 已切换到 $pending，重启 Codex App Server 后生效',
+                            'Codex on the computer switched to $pending. Restart the Codex App Server to use it.',
+                          ),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                    ],
+                  ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: widget.onLocalProjects,
                 ),

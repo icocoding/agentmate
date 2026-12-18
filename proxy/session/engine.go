@@ -294,7 +294,7 @@ func (e *Engine) DispatchPaired(ctx context.Context, device string, permissions 
 	}
 	switch op.Method {
 	case "connections.list":
-		return e.connectionDirectory(permissions, managed)
+		return e.connectionDirectory(ctx, permissions, managed)
 	case "projects.list":
 		return e.listProjects(device, permissions, v2, p)
 	case "threads.list":

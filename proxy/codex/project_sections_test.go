@@ -28,3 +28,22 @@ func TestDesktopProjectSectionsUseActiveOwnerAndCatalog(t *testing.T) {
 		t.Fatalf("desktop groups = %#v", got)
 	}
 }
+
+func TestDesktopProjectSectionsReadSQLiteSettingsRows(t *testing.T) {
+	rows := []byte(`[
+	  {"scope":"global","key":"electron-renderer-content-owner","value":"\"next\""},
+	  {"scope":"electron-owner-atoms:previous","key":"sidebar-custom-sections-v3","value":"{\"a\":{\"sections\":[{\"name\":\"Old\",\"itemKeys\":[\"codex:project:p1\"]}]}}"},
+	  {"scope":"electron-owner-atoms:next","key":"sidebar-custom-sections-v3","value":"{\"b\":{\"sections\":[{\"name\":\"Stock\",\"hostSectionIds\":{\"local\":\"s1\"},\"itemKeys\":[\"codex:project:p1\"]}]}}"}
+	]`)
+	data, ok := desktopStateRows(rows)
+	if !ok {
+		t.Fatal("rows rejected")
+	}
+	got := desktopProjectSections(data, []DesktopProject{{ID: "p1"}})
+	if got["p1"] != "Stock" {
+		t.Fatalf("desktop groups = %#v", got)
+	}
+	if _, ok := desktopStateRows([]byte("")); !ok {
+		t.Fatal("empty settings should yield an empty state")
+	}
+}
