@@ -1,0 +1,35 @@
+{
+  "name": "agma-proxy",
+  "version": "0.1.0",
+  "description": "Agma Community local Proxy. Pair a phone with Codex on this computer.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/icocoding/agentmate.git"
+  },
+  "bin": {
+    "agma-proxy": "npm/bin/agma-proxy.js",
+    "agentmate-proxy": "npm/bin/agma-proxy.js"
+  },
+  "files": [
+    "npm/bin",
+    "npm/install.js",
+    "npm/lib.js",
+    "npm/start.js",
+    "proxy",
+    "projectinfo",
+    "protocol",
+    "go.mod",
+    "go.sum",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "postinstall": "node npm/install.js",
+    "prepare": "node npm/install.js",
+    "test": "node --test npm/test/*.test.js"
+  }
+}
