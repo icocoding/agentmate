@@ -8,21 +8,22 @@
 
 电脑上需要 Node.js 18 或更新版本。安装后用 `agma-proxy` 启动，不必先安装 Go。
 
+仓库里的安装包在 `dist/`。克隆本仓库后：
+
 ```sh
-npm install -g --allow-scripts=agma-proxy agma-proxy
+npm install -g --allow-scripts=agma-proxy ./dist/agma-proxy-0.1.0.tgz
 agma-proxy
 ```
 
-从本仓库安装：
+这个安装包包含 macOS 和 Linux 的 Proxy 程序。校验值在 `dist/SHA256SUMS`。重新生成安装包：
 
 ```sh
-npm install -g --allow-scripts=agma-proxy .
-agma-proxy
+npm run pack:dist
 ```
 
 `agma-proxy` 会在 `~/.agma` 写入私有配置和状态，自动选择本机局域网 IPv4，并打开 [本机控制台](http://127.0.0.1:63660/)。若本机已安装 Codex CLI，且 `127.0.0.1:8767` 空闲，它会一并启动 Codex App Server。工作目录默认是 `~/.agma/workspace`，可用 `agma-proxy start --workspace /absolute/path/to/project` 指定。
 
-当前 npm 包名已留好。公开包装还没有发到 npm 之前，用本仓库的 `npm install -g --allow-scripts=agma-proxy .`。npm 11 默认可能跳过安装脚本，所以命令里带上 `--allow-scripts=agma-proxy`。如果安装时没有放下二进制，第一次运行 `agma-proxy` 仍会再准备一次。安装脚本会优先使用已发布的平台二进制；没有对应发行文件时，如果本机有 Go，就从源码构建。
+npm 11 默认可能跳过安装脚本，所以安装命令里带上 `--allow-scripts=agma-proxy`。安装包已经带上当前平台的程序时，安装过程直接使用它。
 
 ## 构建
 
@@ -53,7 +54,7 @@ codesign --force --sign - bin/agentmate-proxy
 
 ## 连接电脑
 
-1. 安装并启动本机 Proxy：`npm install -g agma-proxy`，然后运行 `agma-proxy`。需要指定项目目录时使用 `agma-proxy start --workspace /absolute/path/to/project`。
+1. 安装并启动本机 Proxy：`npm install -g --allow-scripts=agma-proxy ./dist/agma-proxy-0.1.0.tgz`，然后运行 `agma-proxy`。需要指定项目目录时使用 `agma-proxy start --workspace /absolute/path/to/project`。
 2. 已有 Codex Desktop 用户应使用能够回读原会话、且获准写入该会话的宿主。独立启动的 Codex 配置只看到其自身的会话。 [Codex App Server 文档](https://developers.openai.com/codex/app-server)
 3. 需要手工指定监听地址、状态目录或配置文件时，仍可直接运行构建出的 Proxy。根据 [配置范例](protocol/proxy-config.example.json) 新建文件，填写绝对路径，对配置和 token 执行 `chmod 600`。首次启动使用权限为 0700 的专用状态目录。以下示例把 `192.168.1.20` 替换为手机可达的 Mac 私网 IPv4。
 

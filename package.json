@@ -16,6 +16,7 @@
     "npm/install.js",
     "npm/lib.js",
     "npm/start.js",
+    "npm/vendor",
     "proxy",
     "projectinfo",
     "protocol",
@@ -30,6 +31,7 @@
   "scripts": {
     "postinstall": "node npm/install.js",
     "prepare": "node npm/install.js",
-    "test": "node --test npm/test/*.test.js"
+    "test": "node --test npm/test/*.test.js",
+    "pack:dist": "node npm/pack.js"
   }
 }
