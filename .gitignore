@@ -3,6 +3,7 @@ node_modules/
 npm/vendor/
 *.tgz
 !dist/*.tgz
+dist/agma-proxy-latest.tgz
 .dart_tool/
 .flutter-plugins*
 build/

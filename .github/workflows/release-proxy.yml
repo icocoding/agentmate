@@ -1,0 +1,71 @@
+name: Release Proxy package
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Test and pack
+        run: |
+          npm test
+          npm run pack:dist
+
+      - name: Prepare latest install package
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          tag="v${version}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "${tag}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match package version ${version}" >&2
+            exit 1
+          fi
+          archive="dist/agma-proxy-${version}.tgz"
+          test -f "${archive}"
+          cp "${archive}" dist/agma-proxy-latest.tgz
+          {
+            shasum -a 256 "${archive}" | awk -v name="agma-proxy-${version}.tgz" '{ print $1 "  " name }'
+            shasum -a 256 dist/agma-proxy-latest.tgz | awk '{ print $1 "  agma-proxy-latest.tgz" }'
+          } > dist/SHA256SUMS
+          echo "TAG=${tag}" >> "${GITHUB_ENV}"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          notes="Install the latest Proxy package: npm install -g --allow-scripts=agma-proxy https://github.com/icocoding/agentmate/releases/latest/download/agma-proxy-latest.tgz"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              "dist/agma-proxy-${TAG#v}.tgz" \
+              dist/agma-proxy-latest.tgz \
+              dist/SHA256SUMS \
+              --clobber
+            gh release edit "${TAG}" --latest --notes "${notes}"
+          else
+            gh release create "${TAG}" \
+              "dist/agma-proxy-${TAG#v}.tgz" \
+              dist/agma-proxy-latest.tgz \
+              dist/SHA256SUMS \
+              --title "agma-proxy ${TAG}" \
+              --latest \
+              --notes "${notes}"
+          fi

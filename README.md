@@ -8,14 +8,16 @@
 
 电脑上需要 Node.js 18 或更新版本。安装后用 `agma-proxy` 启动，不必先安装 Go。
 
-仓库里的安装包在 `dist/`。克隆本仓库后：
+每次安装都使用最新发布包：
 
 ```sh
-npm install -g --allow-scripts=agma-proxy ./dist/agma-proxy-0.1.0.tgz
+npm install -g --allow-scripts=agma-proxy https://github.com/icocoding/agentmate/releases/latest/download/agma-proxy-latest.tgz
 agma-proxy
 ```
 
-这个安装包包含 macOS 和 Linux 的 Proxy 程序。校验值在 `dist/SHA256SUMS`。重新生成安装包：
+这个地址始终指向最新的 `agma-proxy-latest.tgz`。安装包包含 macOS 和 Linux 的 Proxy 程序。校验值在同一发布的 `SHA256SUMS`。打上 `v*` 标签后，GitHub 会重新打包并更新这个最新地址。
+
+克隆本仓库后也可以安装 `dist/` 里的安装包。重新生成安装包：
 
 ```sh
 npm run pack:dist
@@ -54,7 +56,7 @@ codesign --force --sign - bin/agentmate-proxy
 
 ## 连接电脑
 
-1. 安装并启动本机 Proxy：`npm install -g --allow-scripts=agma-proxy ./dist/agma-proxy-0.1.0.tgz`，然后运行 `agma-proxy`。需要指定项目目录时使用 `agma-proxy start --workspace /absolute/path/to/project`。
+1. 安装并启动本机 Proxy：`npm install -g --allow-scripts=agma-proxy https://github.com/icocoding/agentmate/releases/latest/download/agma-proxy-latest.tgz`，然后运行 `agma-proxy`。需要指定项目目录时使用 `agma-proxy start --workspace /absolute/path/to/project`。
 2. 已有 Codex Desktop 用户应使用能够回读原会话、且获准写入该会话的宿主。独立启动的 Codex 配置只看到其自身的会话。 [Codex App Server 文档](https://developers.openai.com/codex/app-server)
 3. 需要手工指定监听地址、状态目录或配置文件时，仍可直接运行构建出的 Proxy。根据 [配置范例](protocol/proxy-config.example.json) 新建文件，填写绝对路径，对配置和 token 执行 `chmod 600`。首次启动使用权限为 0700 的专用状态目录。以下示例把 `192.168.1.20` 替换为手机可达的 Mac 私网 IPv4。
 
