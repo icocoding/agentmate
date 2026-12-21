@@ -4,13 +4,34 @@
 
 在手机上连接 Mac 的 Codex，查看获准项目和会话，在原会话继续发送文字，或在授权项目发起新会话。Mac 保留原生会话，手机和 Mac 通过配对后的 HTTPS 直接通信。会话使用原版输入栏，可在手机上选择模型和推理强度。权限可按 Pro 的选项选择，由电脑端核验。输入栏支持把消息排队或发给正在执行的轮次，已排队消息可编辑、撤回或改为引导。会话菜单可以打开项目文件。输入栏左侧的「＋」可添加照片和文件，也可以只发送附件。每次最多 4 个附件，总大小为 8 MB。
 
+## 安装本机 Proxy
+
+电脑上需要 Node.js 18 或更新版本。安装后用 `agma-proxy` 启动，不必先安装 Go。
+
+```sh
+npm install -g --allow-scripts=agma-proxy agma-proxy
+agma-proxy
+```
+
+从本仓库安装：
+
+```sh
+npm install -g --allow-scripts=agma-proxy .
+agma-proxy
+```
+
+`agma-proxy` 会在 `~/.agma` 写入私有配置和状态，自动选择本机局域网 IPv4，并打开 [本机控制台](http://127.0.0.1:63660/)。若本机已安装 Codex CLI，且 `127.0.0.1:8767` 空闲，它会一并启动 Codex App Server。工作目录默认是 `~/.agma/workspace`，可用 `agma-proxy start --workspace /absolute/path/to/project` 指定。
+
+当前 npm 包名已留好。公开包装还没有发到 npm 之前，用本仓库的 `npm install -g --allow-scripts=agma-proxy .`。npm 11 默认可能跳过安装脚本，所以命令里带上 `--allow-scripts=agma-proxy`。如果安装时没有放下二进制，第一次运行 `agma-proxy` 仍会再准备一次。安装脚本会优先使用已发布的平台二进制；没有对应发行文件时，如果本机有 Go，就从源码构建。
+
 ## 构建
 
-Mac Proxy 使用 Go 1.22 或更新版本。手机 App 使用 Flutter 3.47、Dart 3.13.1，以及目标平台的 Android SDK 或 Xcode。
+从源码构建时，Mac Proxy 使用 Go 1.22 或更新版本。手机 App 使用 Flutter 3.47、Dart 3.13.1，以及目标平台的 Android SDK 或 Xcode。
 
 ```sh
 go test ./...
 go build -trimpath -o bin/agentmate-proxy ./proxy/cmd/agentmate-proxy
+npm test
 
 cd app
 flutter pub get
@@ -32,12 +53,12 @@ codesign --force --sign - bin/agentmate-proxy
 
 ## 连接电脑
 
-1. 准备启用了回环 WebSocket 和 capability-token 鉴权的 Codex App Server。Proxy 配置指向该服务和权限受限的 token 文件。已有 Codex Desktop 用户应使用能够回读原会话、且获准写入该会话的宿主。独立启动的 Codex 配置只看到其自身的会话。 [Codex App Server 文档](https://developers.openai.com/codex/app-server)
-2. 根据 [配置范例](protocol/proxy-config.example.json) 新建文件。填写绝对路径，对配置和 token 执行 `chmod 600`。在 `threads` 录入原生会话 ID、所属项目以及会话读写权限。原配置中的 `desktop_sync_since` 仍可用于读取同期的 Codex Desktop 会话，需要发送时为具体会话增加显式授权。修改宿主配置后重启本次启动的 Proxy。首次启动使用权限为 0700 的专用状态目录。
-3. 启动 Proxy。以下示例把 `192.168.1.20` 替换为手机可达的 Mac 私网 IPv4。
+1. 安装并启动本机 Proxy：`npm install -g agma-proxy`，然后运行 `agma-proxy`。需要指定项目目录时使用 `agma-proxy start --workspace /absolute/path/to/project`。
+2. 已有 Codex Desktop 用户应使用能够回读原会话、且获准写入该会话的宿主。独立启动的 Codex 配置只看到其自身的会话。 [Codex App Server 文档](https://developers.openai.com/codex/app-server)
+3. 需要手工指定监听地址、状态目录或配置文件时，仍可直接运行构建出的 Proxy。根据 [配置范例](protocol/proxy-config.example.json) 新建文件，填写绝对路径，对配置和 token 执行 `chmod 600`。首次启动使用权限为 0700 的专用状态目录。以下示例把 `192.168.1.20` 替换为手机可达的 Mac 私网 IPv4。
 
 ```sh
-./bin/agentmate-proxy --listen 192.168.1.20:63661 \
+agma-proxy --listen 192.168.1.20:63661 \
   --admin-listen 127.0.0.1:63660 \
   --state-dir /absolute/path/to/agma-lan-state \
   --config /absolute/path/to/proxy-config.json
@@ -73,7 +94,7 @@ codesign --force --sign - agma-codex-desktop-steer
 如果也要收到 Codex Desktop 或终端自己发起的审批提醒，在该 Codex 配置的 `hooks.json` 中为 `UserPromptSubmit`、`PermissionRequest`、`PostToolUse`、`Stop` 和 `Interrupt` 添加 command Hook。每个 handler 使用 `"async": true` 和 `"timeout": 3`，命令指向运行中的社区 Proxy 使用的私有状态目录。
 
 ```sh
-"/absolute/path/agentmate-proxy" codex-watch-hook --state-dir "/absolute/path/to/agma-lan-state"
+"agma-proxy" codex-watch-hook --state-dir "/absolute/path/to/agma-lan-state"
 ```
 
 在 Codex Desktop 的设置或终端 `/hooks` 中审阅并信任这些 Hook。Hook 只为已关注会话保存原生会话 ID、轮次 ID、事件和时间。原生审批在发起该会话的 Codex 中处理。有关配置格式见 [Codex Hooks 文档](https://developers.openai.com/codex/hooks)。
