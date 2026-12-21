@@ -4,6 +4,8 @@ npm/vendor/
 *.tgz
 !dist/*.tgz
 dist/agma-proxy-latest.tgz
+*.apk
+dist/agma-community-latest.apk
 .dart_tool/
 .flutter-plugins*
 build/

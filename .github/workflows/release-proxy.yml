@@ -1,4 +1,4 @@
-name: Release Proxy package
+name: Release packages
 
 on:
   push:
@@ -24,10 +24,28 @@ jobs:
         with:
           node-version: "20"
 
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: stable
+          cache: true
+
       - name: Test and pack
         run: |
           npm test
           npm run pack:dist
+
+      - name: Build Android APK
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          cd app
+          flutter pub get
+          flutter build apk --release
+          cd ..
+          test -f app/build/app/outputs/flutter-apk/app-release.apk
+          cp app/build/app/outputs/flutter-apk/app-release.apk "dist/agma-community-${version}.apk"
+          cp "dist/agma-community-${version}.apk" dist/agma-community-latest.apk
 
       - name: Prepare latest install package
         run: |
@@ -39,11 +57,15 @@ jobs:
             exit 1
           fi
           archive="dist/agma-proxy-${version}.tgz"
+          apk="dist/agma-community-${version}.apk"
           test -f "${archive}"
+          test -f "${apk}"
           cp "${archive}" dist/agma-proxy-latest.tgz
           {
             shasum -a 256 "${archive}" | awk -v name="agma-proxy-${version}.tgz" '{ print $1 "  " name }'
             shasum -a 256 dist/agma-proxy-latest.tgz | awk '{ print $1 "  agma-proxy-latest.tgz" }'
+            shasum -a 256 "${apk}" | awk -v name="agma-community-${version}.apk" '{ print $1 "  " name }'
+            shasum -a 256 dist/agma-community-latest.apk | awk '{ print $1 "  agma-community-latest.apk" }'
           } > dist/SHA256SUMS
           echo "TAG=${tag}" >> "${GITHUB_ENV}"
 
@@ -52,20 +74,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          notes="Install the latest Proxy package: npm install -g --allow-scripts=agma-proxy https://github.com/icocoding/agentmate/releases/latest/download/agma-proxy-latest.tgz"
+          notes="$(cat <<'EOF'
+          Install the latest Proxy package:
+
+          ```sh
+          npm install -g --allow-scripts=agma-proxy https://github.com/icocoding/agentmate/releases/latest/download/agma-proxy-latest.tgz
+          agma-proxy
+          ```
+
+          Download the Android APK:
+
+          https://github.com/icocoding/agentmate/releases/latest/download/agma-community-latest.apk
+
+          The APK is a community sideload build. On the phone, allow installs from the browser or Files app, then open the APK.
+          EOF
+          )"
+          files=(
+            "dist/agma-proxy-${TAG#v}.tgz"
+            dist/agma-proxy-latest.tgz
+            "dist/agma-community-${TAG#v}.apk"
+            dist/agma-community-latest.apk
+            dist/SHA256SUMS
+          )
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" \
-              "dist/agma-proxy-${TAG#v}.tgz" \
-              dist/agma-proxy-latest.tgz \
-              dist/SHA256SUMS \
-              --clobber
+            gh release upload "${TAG}" "${files[@]}" --clobber
             gh release edit "${TAG}" --latest --notes "${notes}"
           else
-            gh release create "${TAG}" \
-              "dist/agma-proxy-${TAG#v}.tgz" \
-              dist/agma-proxy-latest.tgz \
-              dist/SHA256SUMS \
-              --title "agma-proxy ${TAG}" \
+            gh release create "${TAG}" "${files[@]}" \
+              --title "Agma ${TAG}" \
               --latest \
               --notes "${notes}"
           fi
