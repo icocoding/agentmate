@@ -18,6 +18,9 @@ import (
 type HostConfig struct {
 	URL       string `json:"url"`
 	TokenFile string `json:"token_file"`
+	// Launch lets the Proxy own the App Server process, so it can restart it
+	// when Codex signs in to another account.
+	Launch *LaunchConfig `json:"launch,omitempty"`
 }
 
 func (h HostConfig) Validate() error {
