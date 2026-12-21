@@ -25,19 +25,34 @@ class AgmaLanguage extends ChangeNotifier {
   Locale _locale = english;
   Locale get locale => _locale;
   bool _chosen = false;
+  bool _ready = false;
+  bool get ready => _ready;
   bool _disposed = false;
   Future<void> _pendingWrite = Future.value();
 
+  static Locale systemLocale() {
+    final code = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+    return code.toLowerCase().startsWith('zh') ? chinese : english;
+  }
+
   Future<void> restore() async {
+    Locale next = systemLocale();
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (!_disposed && !_chosen && prefs.getString(_key) == 'zh') {
-        _locale = chinese;
-        notifyListeners();
-      }
+      final saved = prefs.getString(_key);
+      if (saved == 'zh') next = chinese;
+      if (saved == 'en') next = english;
     } catch (_) {
-      // English remains available if the preference store cannot be opened.
+      // Keep the system language if the preference store cannot be opened.
     }
+    if (_disposed || _chosen) {
+      _ready = true;
+      return;
+    }
+    final changed = _locale != next;
+    _locale = next;
+    _ready = true;
+    if (changed || !_disposed) notifyListeners();
   }
 
   Future<void> select(Locale locale) {
@@ -78,7 +93,11 @@ class _AgmaLanguageHostState extends State<AgmaLanguageHost> {
   @override
   void initState() {
     super.initState();
-    unawaited(language.restore());
+    unawaited(
+      language.restore().whenComplete(() {
+        if (mounted) setState(() {});
+      }),
+    );
   }
 
   @override
@@ -88,14 +107,22 @@ class _AgmaLanguageHostState extends State<AgmaLanguageHost> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: language,
-    builder: (context, _) => AgmaLanguageScope(
-      language: language,
-      locale: language.locale,
-      child: widget.builder(language.locale),
-    ),
-  );
+  Widget build(BuildContext context) {
+    if (!language.ready) {
+      return const ColoredBox(
+        color: Color(0xfff6f7fc),
+        child: SizedBox.expand(),
+      );
+    }
+    return ListenableBuilder(
+      listenable: language,
+      builder: (context, _) => AgmaLanguageScope(
+        language: language,
+        locale: language.locale,
+        child: widget.builder(language.locale),
+      ),
+    );
+  }
 }
 
 class AgmaLanguageScope extends InheritedWidget {

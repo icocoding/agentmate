@@ -2,6 +2,7 @@ package lan
 
 import (
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -93,6 +94,11 @@ func (a *lanAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && r.URL.Path == webui.ProjectScriptPath:
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 		_, _ = w.Write([]byte(webui.ProjectScript))
+	case r.Method == http.MethodGet && r.URL.Path == webui.PairScriptPath:
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		_, _ = w.Write([]byte(webui.PairScript))
+	case r.Method == http.MethodGet && r.URL.Path == webui.PairStatusPath:
+		a.pairStatus(w)
 	case r.Method == http.MethodGet && r.URL.Path == webui.LogoPath:
 		webui.WriteLogo(w)
 	case r.Method == http.MethodGet && r.URL.Path == "/qr.png":
@@ -110,13 +116,13 @@ func (a *lanAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, webui.DirectPath, http.StatusSeeOther)
 	case r.Method == http.MethodPost && (r.URL.Path == webui.DirectPath || r.URL.Path == webui.LegacyDirectPath):
 		if r.Header.Get("Origin") != "http://"+a.host {
-			http.Error(w, "需要从本机配对页面提交", http.StatusForbidden)
+			a.page(w, http.StatusForbidden, "需要从本机配对页面提交。")
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 32768)
 		if err := r.ParseForm(); err != nil ||
 			subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")), []byte(a.csrf)) != 1 {
-			http.Error(w, "请刷新本机配对页面", http.StatusForbidden)
+			a.page(w, http.StatusForbidden, "请刷新本机配对页面。")
 			return
 		}
 		switch r.PostForm.Get("action") {
@@ -140,7 +146,16 @@ func (a *lanAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			a.page(w, http.StatusBadRequest, "操作未完成。请核对配对码、二维码是否有效或设备是否仍已授权。")
+			message := "操作未完成。请核对配对码、二维码是否有效或设备是否仍已授权。"
+			switch r.PostForm.Get("action") {
+			case "approve":
+				message = "未能确认配对。请核对六位配对码是否与手机一致，以及二维码是否仍在 90 秒有效期内。"
+			case "invite":
+				message = "未能生成二维码。请重试。"
+			case "revoke":
+				message = "未能撤销这台设备。请刷新页面后重试。"
+			}
+			a.page(w, http.StatusBadRequest, message)
 			return
 		}
 		http.Redirect(w, r, webui.DirectPath, http.StatusSeeOther)
@@ -156,10 +171,16 @@ func (a *lanAdmin) page(w http.ResponseWriter, status int, message string) {
 	}
 	a.service.mu.Lock()
 	page.Label, page.HostName, page.HostRemark = a.service.hostName(), a.service.profile.Name, a.service.profile.Remark
-	if time.Now().Before(a.service.claim.expires) {
-		page.QR = len(a.service.claim.qr) != 0
-		page.Pending = a.service.claim.label
-		page.Invitation = a.service.claim.invitation
+	claim := a.service.claim
+	if !claim.expires.IsZero() && len(claim.qr) != 0 {
+		if time.Now().Before(claim.expires) {
+			page.QR = true
+			page.Pending = claim.label
+			page.Invitation = claim.invitation
+			page.ExpiresUnix = claim.expires.Unix()
+		} else {
+			page.Expired = true
+		}
 	}
 	for id, device := range a.service.devices {
 		label := device.Label
@@ -171,4 +192,29 @@ func (a *lanAdmin) page(w http.ResponseWriter, status int, message string) {
 	a.service.mu.Unlock()
 	sort.Slice(page.Devices, func(i, j int) bool { return page.Devices[i].ID < page.Devices[j].ID })
 	webui.WriteDirect(w, status, page)
+}
+
+func (a *lanAdmin) pairStatus(w http.ResponseWriter) {
+	a.service.mu.Lock()
+	claim := a.service.claim
+	a.service.mu.Unlock()
+	expired := !claim.expires.IsZero() && len(claim.qr) != 0 && !time.Now().Before(claim.expires)
+	pending := ""
+	if time.Now().Before(claim.expires) {
+		pending = claim.label
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write([]byte(`{"pending":` + jsonString(pending) + `,"expired":` + boolJSON(expired) + `}`))
+}
+
+func jsonString(value string) string {
+	encoded, _ := json.Marshal(value)
+	return string(encoded)
+}
+
+func boolJSON(value bool) string {
+	if value {
+		return "true"
+	}
+	return "false"
 }

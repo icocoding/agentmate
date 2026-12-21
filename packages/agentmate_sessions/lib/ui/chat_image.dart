@@ -38,7 +38,7 @@ class NativeMessageImages extends StatelessWidget {
   );
 }
 
-class ChatImage extends StatelessWidget {
+class ChatImage extends StatefulWidget {
   const ChatImage({
     super.key,
     required this.label,
@@ -51,26 +51,87 @@ class ChatImage extends StatelessWidget {
   final String? externalHost;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: AlignmentDirectional.centerStart,
-    widthFactor: 1,
-    child: OutlinedButton.icon(
-      onPressed: () => showDialog<void>(
-        context: context,
-        builder: (_) => Dialog.fullscreen(
-          child: _ImageViewer(label: label, load: load),
+  State<ChatImage> createState() => _ChatImageState();
+}
+
+class _ChatImageState extends State<ChatImage> {
+  late Future<Uint8List> _image = widget.load();
+
+  @override
+  Widget build(BuildContext context) {
+    final label = widget.externalHost ?? widget.label;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: 1,
+      child: Semantics(
+        button: true,
+        label: context.agmaText('打开图片 · $label', 'Open image · $label'),
+        child: InkWell(
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) => Dialog.fullscreen(
+              child: _ImageViewer(label: widget.label, load: widget.load),
+            ),
+          ),
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: 48,
+              minHeight: 48,
+              maxWidth: 220,
+              maxHeight: 180,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: FutureBuilder<Uint8List>(
+                future: _image,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const SizedBox(
+                      width: 120,
+                      height: 90,
+                      child: Center(
+                        child: SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    );
+                  }
+                  final bytes = snapshot.data;
+                  if (bytes == null) {
+                    return Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        context.agmaText(
+                          '无法打开图片 · $label',
+                          'Could not open image · $label',
+                        ),
+                      ),
+                    );
+                  }
+                  return Image.memory(
+                    bytes,
+                    fit: BoxFit.cover,
+                    cacheWidth: 440,
+                    errorBuilder: (_, _, _) => Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        context.agmaText(
+                          '无法显示这张图片',
+                          'Could not display this image',
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
         ),
       ),
-      icon: const Icon(Icons.image_outlined, size: 18),
-      label: Text(
-        (context.agmaUsesChinese
-            ? '打开图片 · ${externalHost ?? label}'
-            : 'Open image · ${externalHost ?? label}'),
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-    ),
-  );
+    );
+  }
 }
 
 class _ImageViewer extends StatefulWidget {

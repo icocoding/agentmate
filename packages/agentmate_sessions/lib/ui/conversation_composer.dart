@@ -21,19 +21,22 @@ class ConversationSettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.center,
     children: [
-      ?attachment,
-      ?permission,
-      if (model case final picker?)
-        Flexible(
-          fit: harness && creating ? FlexFit.loose : FlexFit.tight,
-          child: picker,
-        )
-      else
-        const Spacer(),
-      if (harness && creating) const SizedBox(width: 8),
-      ?reasoning,
-      ?status,
+      Expanded(
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 2,
+          runSpacing: 2,
+          children: [
+            ?attachment,
+            ?permission,
+            ?model,
+            ?reasoning,
+            ?status,
+          ],
+        ),
+      ),
       ?action,
     ],
   );

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../agentmate_sessions.dart';
 import 'file_preview.dart';
 import 'language.dart';
+import 'session_pages.dart';
 
 String projectFilesUnavailableText({required bool chinese}) => chinese
     ? '此会话没有可浏览的项目目录。'
@@ -173,15 +174,11 @@ class _ProjectFilesState extends State<ProjectFilesScreen> {
                               );
                             }
                             if (entries.isEmpty && _error == null) {
-                              return Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Center(
-                                  child: Text(
-                                    context.agmaText(
-                                      '这个目录没有可显示的文件',
-                                      'This folder has no files to display',
-                                    ),
-                                  ),
+                              return EmptyStateNotice(
+                                icon: Icons.folder_open_outlined,
+                                title: context.agmaText(
+                                  '这个目录没有可显示的文件',
+                                  'This folder has no files to display',
                                 ),
                               );
                             }

@@ -12,49 +12,63 @@
 <main class="direct-console">
   <section class="panel connection-mode" aria-labelledby="pair-title">
     <div class="mode-heading">
-      <h1 id="pair-title">App 直连</h1>
+      <h1 id="pair-title">连接手机</h1>
       <form method="post" action="/">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
-        <button name="action" value="invite">{{if .QR}}换一个二维码{{else}}生成直连二维码{{end}}</button>
+        <button name="action" value="invite">{{if .QR}}换一个二维码{{else}}生成配对二维码{{end}}</button>
       </form>
     </div>
     <p class="direct-address"><small>{{.Label}}{{if .HostRemark}} · {{.HostRemark}}{{end}} · {{.Endpoint}}</small></p>
     {{if .Error}}<p role="alert" class="direct-error notice">{{.Error}}</p>{{end}}
-    {{if not .QR}}
-    <p>在 Agma 打开「添加连接」扫码，再在这里确认手机显示的六位配对码。</p>
+    {{if .Expired}}
+    <p role="status" class="direct-error notice">配对已过期。请重新生成二维码，并在 90 秒内完成扫码和确认。</p>
+    {{else if not .QR}}
+    <p>在手机 Agma 里打开「添加连接」扫码。手机出现六位配对码后，回到这里核对并确认。二维码和确认都要在 90 秒内完成。</p>
     {{else}}
-    <div class="direct-pair">
+    <div class="direct-pair" data-pair-expires="{{.ExpiresUnix}}" data-pair-pending="{{.Pending}}">
       <div class="direct-code">
         <img src="/qr.png" width="216" height="216" alt="Agma 本地直连二维码">
-        <p>二维码有效期为 90 秒。</p>
-        {{if .Invitation}}
-        <details class="mode-action">
-          <summary>配对链接</summary>
-          <input aria-label="配对链接" readonly value="{{.Invitation}}">
-        </details>
+        <p>二维码有效期为 90 秒。<br><span id="pair-remaining" aria-live="polite"></span></p>
+      </div>
+      <div class="direct-confirm">
+        {{if .Pending}}
+        <p role="status"><span class="status warning">待确认</span> {{.Pending}}。请核对此手机显示的配对码，再确认授权。</p>
+        <form method="post" action="/">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <label for="pair-code">手机上显示的六位配对码</label>
+          <input id="pair-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+          <p>确认后，这台手机可以读取和发送已授权项目中的会话，并按当前配置新建会话。</p>
+          <div class="actions">
+            <button name="action" value="approve">确认配对</button>
+            <a class="button secondary" href="/">刷新配对状态</a>
+          </div>
+        </form>
+        {{else}}
+        <p role="status">等待手机扫码。扫码成功后，这里会自动出现待确认的设备。</p>
+        <div class="actions">
+          <a class="button secondary" href="/">刷新配对状态</a>
+        </div>
         {{end}}
       </div>
-      <form method="post" action="/" class="direct-confirm">
-        <input type="hidden" name="csrf" value="{{.CSRF}}">
-        {{if .Pending}}<p role="status"><span class="status warning">待确认</span> {{.Pending}}</p>{{end}}
-        <label for="pair-code">App 显示的六位配对码</label>
-        <input id="pair-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
-        <p>确认后，设备可访问本机 Proxy 配置的项目。</p>
-        <div class="actions">
-          <button name="action" value="approve">确认配对</button>
-          <a class="button secondary" href="/">更新配对状态</a>
-        </div>
-      </form>
     </div>
+    {{if .Invitation}}
+    <div class="pair-link">
+      <label for="pair-link">配对链接</label>
+      <div class="pair-link-row">
+        <code id="pair-link">{{.Invitation}}</code>
+        <button type="button" class="secondary" id="copy-invite">复制链接</button>
+      </div>
+    </div>
+    {{end}}
     {{end}}
     {{if .ShowConnections}}
     <details class="mode-action">
       <summary>编辑主机名称和备注</summary>
-      <form method="post" action="/">
+      <form method="post" action="/" class="host-profile">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <label for="host-name">主机名称</label>
         <input id="host-name" name="host_name" value="{{.HostName}}" placeholder="{{.Label}}" maxlength="100">
-        <label for="host-remark">备注</label>
+        <label for="host-remark">备注（可选）</label>
         <input id="host-remark" name="host_remark" value="{{.HostRemark}}" maxlength="160">
         <div class="actions"><button name="action" value="host-profile">保存</button></div>
       </form>
@@ -76,7 +90,7 @@
             <p>撤销后这台设备立即无法读取和发送，需要重新扫码配对。</p>
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="device" value="{{.ID}}">
-            <button class="secondary" name="action" value="revoke" aria-label="确认撤销 {{.Label}}">确认撤销</button>
+            <button class="danger" name="action" value="revoke" aria-label="确认撤销 {{.Label}}">确认撤销</button>
           </form>
         </details>
       </div>
@@ -84,16 +98,18 @@
     {{else}}<p>暂无已授权设备。</p>{{end}}
   </section>
 </main>
+{{if .QR}}<script src="/assets/pair.js"></script>{{end}}
 </body>
 </html>
 {{define "console-header"}}
 <header class="direct-header">
   <div>
     <a class="direct-brand" href="/"><img src="{{logo}}" alt="">{{.Brand}}</a>
-    <span>本机控制台</span>
+    <nav class="console-nav" aria-label="控制台">
+      <a href="/"{{if not .OnSettings}} aria-current="page"{{end}}>本机控制台</a>
+      {{if or .ShowConnections .OnSettings}}<a href="/connections"{{if .OnSettings}} aria-current="page"{{end}}>连接配置</a>{{end}}
+    </nav>
     <aside class="account-bar success">Proxy 运行中</aside>
-    {{if .ShowConnections}}<a class="button secondary" href="/connections">连接配置</a>{{end}}
   </div>
 </header>
 {{end}}
-

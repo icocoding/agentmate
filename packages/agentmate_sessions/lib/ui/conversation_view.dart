@@ -21,7 +21,7 @@ class ConversationPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      toolbarHeight: 52,
+      toolbarHeight: 60,
       automaticallyImplyLeading: true,
       scrolledUnderElevation: 0,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -77,6 +77,7 @@ class ConversationViewport extends StatelessWidget {
                   tooltip: context.agmaText('回到最新消息', 'Jump to latest message'),
                   onPressed: latest,
                   style: IconButton.styleFrom(
+                    minimumSize: const Size(48, 48),
                     backgroundColor: colors.surfaceContainerHigh,
                     foregroundColor: colors.onSurface,
                     side: BorderSide(color: colors.outlineVariant),
@@ -88,9 +89,8 @@ class ConversationViewport extends StatelessWidget {
                 onPressed: showUnread,
                 style: TextButton.styleFrom(
                   backgroundColor: colors.surfaceContainerHigh,
-                  minimumSize: const Size(0, 32),
+                  minimumSize: const Size(48, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 10),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 icon: const Icon(Icons.arrow_downward_rounded, size: 16),
                 label: Text(context.agmaText('有新消息', 'New message')),

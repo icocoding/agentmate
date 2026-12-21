@@ -277,9 +277,8 @@ class MessageActions extends StatelessWidget {
     padding: EdgeInsets.zero,
     style: compact
         ? IconButton.styleFrom(
-            minimumSize: const Size(36, 30),
+            minimumSize: const Size(48, 48),
             padding: EdgeInsets.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           )
         : null,
     icon: Icon(

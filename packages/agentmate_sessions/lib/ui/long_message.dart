@@ -43,6 +43,7 @@ class LongMessagePage extends StatefulWidget {
 
 class _LongMessagePageState extends State<LongMessagePage> {
   final _text = StringBuffer();
+  final _scroll = ScrollController();
   int? _offset = 0;
   String? _cursor;
   bool _loading = false;
@@ -51,7 +52,23 @@ class _LongMessagePageState extends State<LongMessagePage> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_loadMoreIfNeeded);
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _scroll
+      ..removeListener(_loadMoreIfNeeded)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _loadMoreIfNeeded() {
+    if (!_scroll.hasClients || _loading || _offset == null || _error != null) {
+      return;
+    }
+    if (_scroll.position.extentAfter < 240) unawaited(_load());
   }
 
   Future<void> _load({bool restart = false}) async {
@@ -77,7 +94,12 @@ class _LongMessagePageState extends State<LongMessagePage> {
     } catch (error) {
       if (mounted) setState(() => _error = error);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _loadMoreIfNeeded();
+        });
+      }
     }
   }
 
@@ -93,6 +115,7 @@ class _LongMessagePageState extends State<LongMessagePage> {
       ),
       body: SafeArea(
         child: ListView(
+          controller: _scroll,
           padding: const EdgeInsets.all(16),
           children: [
             if (display.text.isNotEmpty)

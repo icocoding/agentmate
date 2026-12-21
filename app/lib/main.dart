@@ -67,7 +67,7 @@ class _CommunityConnectionsState extends State<_CommunityConnections> {
         logo: Image.asset('assets/agma-logo.png', width: 40, height: 40),
         openLink: widget.platform.openMessageLink,
         connection: direct.hasHosts
-            ? context.agmaText('直连模式', 'Direct Connect')
+            ? context.agmaText('已连接电脑', 'Computer connected')
             : context.agmaText('未配对', 'Not paired'),
         externalLink: _communityRepositoryLink,
         license: 'Apache-2.0',

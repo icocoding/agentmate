@@ -15,6 +15,7 @@
 }
 .connection-list a:hover .connection-edit { text-decoration: underline; }
 .connection-edit { flex-shrink: 0; color: var(--accent); font-size: .875rem; }
+.danger-link { color: #8d273f; font-weight: 600; }
 .connection-editor { display: grid; gap: 8px; max-width: 520px; }
 .connection-editor input:not([type=hidden]):not([type=checkbox]) {
   width: 100%;

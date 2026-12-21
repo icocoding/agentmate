@@ -123,7 +123,7 @@ func TestConfiguredCodexProjectCanBeManagedWhenDiscoveryIsUnavailable(t *testing
 		return w
 	}
 	page := request(http.MethodGet, nil)
-	for _, want := range []string{"Configured workspace", "编辑资料", "已允许新建会话", "暂时无法读取 Codex Desktop 自动发现的项目"} {
+	for _, want := range []string{"Configured workspace", "编辑资料", "允许新建会话", "暂时无法读取 Codex Desktop 自动发现的项目"} {
 		if page.Code != 200 || !strings.Contains(page.Body.String(), want) {
 			t.Fatalf("configured Codex project page or discovery status missing %q", want)
 		}
@@ -149,7 +149,7 @@ func TestConfiguredCodexProjectCanBeManagedWhenDiscoveryIsUnavailable(t *testing
 	}
 	admin.service.engine = engine
 	page = request(http.MethodGet, nil)
-	for _, want := range []string{"已禁止新建会话", "Configured alias", "Private description"} {
+	for _, want := range []string{`aria-checked="false"`, "Configured alias", "Private description"} {
 		if !strings.Contains(page.Body.String(), want) {
 			t.Fatalf("configured project settings were not restored: missing %q", want)
 		}
@@ -202,7 +202,7 @@ func TestDSHNativeProjectsUseSharedManagement(t *testing.T) {
 	}
 	page := request(http.MethodGet, nil).Body.String()
 	id := dsh.WorkspaceProjectID(home, root)
-	for _, text := range []string{id, "DSH native roster project", "编辑资料", `value="harness-create"`, "已允许新建会话"} {
+	for _, text := range []string{id, "DSH native roster project", "编辑资料", `value="harness-create"`, "允许新建会话"} {
 		if !strings.Contains(page, text) {
 			t.Fatalf("native DSH project missing %s", text)
 		}
@@ -227,7 +227,7 @@ func TestDSHNativeProjectsUseSharedManagement(t *testing.T) {
 	defer engine.Close()
 	admin.service.engine = engine
 	page = request(http.MethodGet, nil).Body.String()
-	if !strings.Contains(page, "已禁止新建会话") || !strings.Contains(page, "Notes after restart") {
+	if !strings.Contains(page, `aria-checked="false"`) || !strings.Contains(page, "Notes after restart") {
 		t.Fatal("saved DSH project preferences were not restored")
 	}
 	grants := map[string]session.Grant{id: {Read: true, Send: true, Create: true}}

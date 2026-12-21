@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'lists.dart';
 import 'language.dart';
+import 'lists.dart';
+import 'session_pages.dart';
 
 class LanPairGuide extends StatelessWidget {
   const LanPairGuide({
@@ -26,8 +27,11 @@ class LanPairGuide extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final waiting = verification != null;
     return Scaffold(
-      appBar: AppBar(title: Text(context.agmaText('直连模式', 'Direct Connect'))),
+      appBar: AppBar(
+        title: Text(context.agmaText('连接电脑', 'Connect computer')),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
@@ -49,50 +53,35 @@ class LanPairGuide extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 context.agmaText(
-                  '手机和电脑连在同一个局域网时，扫码即可通过 HTTPS 连接电脑上的 Agma Proxy，无需 Agma 账号。配对后可访问 Proxy 授权的项目和会话。',
-                  'When your phone and computer are on the same local network, scan the QR code to connect to Agma Proxy over HTTPS. No Agma account is needed. After pairing you can open the projects and conversations the Proxy shares.',
+                  '手机和电脑连在同一个网络时，扫描电脑上的二维码即可连接。不需要 Agma 账号。配对后可以打开电脑授权的项目和会话。',
+                  'When the phone and computer are on the same network, scan the QR code on the computer. No Agma account is needed. After pairing you can open the projects and conversations the computer shares.',
                 ),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 20),
-              Card.outlined(
-                margin: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: Icon(Icons.lan_outlined),
-                      title: Text(
-                        context.agmaText(
-                          '在电脑上生成直连二维码',
-                          'Generate a pairing QR code on your computer',
-                        ),
-                      ),
-                      subtitle: Text(
-                        context.agmaText(
-                          '在 Agma Proxy 启用直连，再打开电脑上的直连配对管理页。',
-                          'Enable Direct Connect in Agma Proxy, then open pairing on your computer.',
-                        ),
-                      ),
-                    ),
-                    Divider(indent: 16, endIndent: 16),
-                    ListTile(
-                      leading: Icon(Icons.check_circle_outline_rounded),
-                      title: Text(
-                        context.agmaText(
-                          '核对配对码并在电脑上确认',
-                          'Verify the pairing code on your computer',
-                        ),
-                      ),
-                      subtitle: Text(
-                        context.agmaText(
-                          '确认后，这台手机可以直接访问已授权的会话。',
-                          'After you confirm, this phone can open authorized conversations directly.',
-                        ),
-                      ),
-                    ),
-                  ],
+              _PairStep(
+                number: '1',
+                title: context.agmaText(
+                  '在电脑上生成二维码',
+                  'Generate a QR code on your computer',
+                ),
+                body: context.agmaText(
+                  '打开电脑上的 Agma 本机控制台，点「生成配对二维码」。',
+                  'Open the Agma console on your computer and choose Generate pairing QR code.',
+                ),
+              ),
+              const SizedBox(height: 10),
+              _PairStep(
+                number: '2',
+                title: context.agmaText(
+                  '扫码后在电脑上确认',
+                  'Confirm the code on your computer',
+                ),
+                body: context.agmaText(
+                  '手机出现六位配对码后，在 90 秒内到电脑上输入并确认。',
+                  'When the phone shows a 6-digit code, enter it on the computer within 90 seconds.',
                 ),
               ),
               if (installHelp case final help?)
@@ -105,41 +94,6 @@ class LanPairGuide extends StatelessWidget {
                       context.agmaText(
                         '还没有安装 Agma Proxy？查看安装说明',
                         'No Agma Proxy yet? See setup instructions',
-                      ),
-                    ),
-                  ),
-                ),
-              if (verification case final code?)
-                Card.filled(
-                  margin: const EdgeInsets.only(top: 16),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 16,
-                      horizontal: 20,
-                    ),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Column(
-                        children: [
-                          Text(
-                            context.agmaText(
-                              '在电脑上输入并确认这个配对码',
-                              'Enter and confirm this code on your computer',
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 8),
-                          SelectableText(
-                            code,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.displaySmall?.copyWith(
-                              letterSpacing: 6,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                   ),
@@ -160,15 +114,63 @@ class LanPairGuide extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (verification case final code?)
+                  Card.filled(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 16,
+                        horizontal: 20,
+                      ),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Column(
+                          children: [
+                            Text(
+                              context.agmaText(
+                                '在电脑上输入并确认这个配对码',
+                                'Enter and confirm this code on your computer',
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 8),
+                            SelectableText(
+                              code,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.displaySmall?.copyWith(
+                                letterSpacing: 6,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              context.agmaText(
+                                '请在 90 秒内完成确认。过期后请在电脑上重新生成二维码。',
+                                'Confirm within 90 seconds. If it expires, generate a new QR code on the computer.',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 FilledButton.icon(
                   onPressed: busy ? null : scan,
                   icon: const Icon(Icons.qr_code_scanner_rounded),
                   label: Text(
-                    busy
+                    waiting
                         ? context.agmaText(
-                            '正在读取连接信息…',
-                            'Loading connection details…',
+                            '等待电脑确认配对码…',
+                            'Waiting for confirmation on the computer…',
                           )
+                        : busy
+                        ? context.agmaText('正在连接电脑…', 'Connecting to the computer…')
                         : context.agmaText('扫描二维码', 'Scan QR code'),
                   ),
                 ),
@@ -186,4 +188,59 @@ class LanPairGuide extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PairStep extends StatelessWidget {
+  const _PairStep({
+    required this.number,
+    required this.title,
+    required this.body,
+  });
+
+  final String number, title, body;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CircleAvatar(
+          radius: 14,
+          backgroundColor: theme.colorScheme.primaryContainer,
+          foregroundColor: theme.colorScheme.onPrimaryContainer,
+          child: Text(number, style: theme.textTheme.labelLarge),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: theme.textTheme.titleSmall),
+              const SizedBox(height: 2),
+              Text(
+                body,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class PairingErrorNotice extends StatelessWidget {
+  const PairingErrorNotice({super.key, required this.text, this.onRetry});
+
+  final String text;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: DirectoryNotice(text: text, onRetry: onRetry),
+  );
 }

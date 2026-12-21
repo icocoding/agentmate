@@ -12,6 +12,7 @@
 .project-admin .project-back::before { content: "‹ "; }
 .project-admin .service-row { padding: 16px 22px; border-top-width: 1px; }
 .project-tools { margin: 24px 0 12px; flex-wrap: wrap; }
+.project-tools a { margin-left: auto; }
 .project-tools h2 span { font-size: .875rem; color: var(--accent); background: #e7eaff; padding: 2px 7px; border-radius: 6px; }
 .project-tools small, .project-permission dt { color: var(--muted); }
 .project-admin :is(input:not([type=hidden]),textarea) {
@@ -45,20 +46,16 @@
 .project-feedback:empty { display: none; }
 .no-project-results { color: var(--muted); text-align: center; }
 @media (max-width: 680px) {
-  .project-admin nav { gap: 10px 18px; flex-wrap: wrap; position: relative; }
-  .project-admin .project-back { position: absolute; right: 0; bottom: calc(100% + 8px); }
+  .project-admin nav { gap: 10px 18px; flex-wrap: wrap; }
+  .project-admin .project-back { margin-left: 0; }
   .project-admin .service-row { padding: 14px; }
   .project-tools { gap: 10px; }
   .project-tools input { order: 3; width: 100%; }
   .project-tools a { margin-left: auto; }
-  .project-heading { display: block; }
-  .project-heading form { position: absolute; left: 16px; bottom: 4px; }
+  .project-heading { flex-wrap: wrap; }
   .project-heading .service-heading { gap: 6px; }
   .project-permission dl { margin: 10px 0 0; gap: 5px 12px; }
   .project-permission .project-edit summary { position: static; margin-top: 10px; }
-  .project-edit[open] { padding-bottom: 36px; }
   .project-edit form { padding: 10px; }
-  .project-permission:not(:has(.project-edit)) { padding-bottom: 50px; }
-  .project-feedback:not(:empty) { margin-bottom: 38px; }
   .project-permission-switch { font-size: .8125rem; }
 }

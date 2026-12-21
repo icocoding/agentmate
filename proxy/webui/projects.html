@@ -2,17 +2,16 @@
 <div class="project-admin">
   <nav aria-label="项目来源">
     {{range .Tabs}}<a href="{{.Href}}"{{if .Selected}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
-    <a class="project-back" href="{{.BackHref}}">返回连接配置</a>
   </nav>
   <div class="connection-section"><section class="panel service-row">
     {{if .Harness}}{{template "harness-mark"}}{{else}}{{template "codex-mark"}}{{end}}
     {{if .Header}}{{.Header}}{{else}}<div><h2>{{.Title}}</h2><p>{{.Description}}</p></div>{{end}}
     {{if .NewProjectHref}}<a class="button" href="{{.NewProjectHref}}">新建项目</a>{{end}}
   </section></div>
-  {{if .Notice}}<p role="status">{{.Notice}}</p>{{end}}
+  {{if .Notice}}<p role="status" class="notice">{{.Notice}}</p>{{end}}
   <div class="project-tools">
     <h2>项目列表 <span>{{len .Cards}}</span></h2><small id="allowed-count">{{.AllowedCount}} 个允许新建会话</small>
-    <input type="search" aria-label="搜索项目" placeholder="{{if .ShowAlias}}搜索名称、别名、目录或说明{{else}}搜索名称、目录或说明{{end}}" hidden>
+    <input type="search" aria-label="搜索项目" placeholder="{{if .ShowAlias}}搜索名称、别名、目录或说明{{else}}搜索名称、目录或说明{{end}}">
     <a href="{{.Path}}">刷新项目</a>
   </div>
   <section class="features" id="projects">
@@ -23,7 +22,7 @@
         <form class="permission-form" method="post" action="{{$.Path}}">
           <input type="hidden" name="action" value="{{$.PermissionAction}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="allowed" value="{{if .Allowed}}0{{else}}1{{end}}">
           {{if $.CSRF}}<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="key" value="{{.Key}}">{{end}}
-          <button type="submit" class="project-permission-switch" role="switch" aria-checked="{{.Allowed}}" aria-label="允许新建会话 · {{.Label}}">{{if .Allowed}}已允许新建会话{{else}}已禁止新建会话{{end}}<span class="switch-track" aria-hidden="true"></span></button>
+          <button type="submit" class="project-permission-switch" role="switch" aria-checked="{{.Allowed}}" aria-label="允许新建会话 · {{.Label}}">允许新建会话<span class="switch-track" aria-hidden="true"></span></button>
         </form>
       </div>
       <dl>

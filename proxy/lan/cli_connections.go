@@ -37,6 +37,8 @@ func cliOverview(profiles map[string]connection.Profile) webui.LANConnections {
 		}
 		if group.Harness {
 			group.Description = webui.HarnessCLIDescription
+		} else {
+			group.Description = "连接另一台机器上的 Codex CLI App Server。"
 		}
 		for _, row := range entries {
 			if row.Kind == kind {

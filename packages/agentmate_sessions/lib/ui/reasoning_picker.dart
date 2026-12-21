@@ -5,7 +5,7 @@ import 'language.dart';
 
 String _effortLabel(BuildContext context, String id, [String? fallback]) =>
     switch (id) {
-      'off' || 'none' => (context.agmaUsesChinese ? '关闭' : 'Close'),
+      'off' || 'none' => (context.agmaUsesChinese ? '关闭' : 'Off'),
       'minimal' => (context.agmaUsesChinese ? '最低' : 'Minimal'),
       'low' => (context.agmaUsesChinese ? '低' : 'Low'),
       'medium' => (context.agmaUsesChinese ? '中' : 'Medium'),

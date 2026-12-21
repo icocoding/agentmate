@@ -148,7 +148,7 @@ class PermissionPicker extends StatelessWidget {
     }
     final mode = selected ?? previous;
     final colors = Theme.of(context).colorScheme;
-    if (compact && !readOnly && !steering && (harness || mode == null)) {
+    if (compact && !readOnly && !steering && mode == null) {
       return CompactPermissionButton(
         tooltip: harness
             ? context.agmaText(
@@ -156,7 +156,7 @@ class PermissionPicker extends StatelessWidget {
                 'Set DSH conversation permissions',
               )
             : context.agmaText('设置会话权限', 'Set conversation permissions'),
-        label: mode?.label(context),
+        label: context.agmaText('权限', 'Permissions'),
         danger: mode?.fullAccess == true,
         selected: selected != null,
         onPressed: onChanged == null ? null : () => _open(context),

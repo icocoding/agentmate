@@ -6,6 +6,7 @@ import 'package:agentmate_sessions/agentmate_sessions.dart';
 import 'package:agentmate_sessions/agma_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final oldOrigin = Uri.parse('https://192.168.10.31:63661');
 final newOrigin = Uri.parse('https://192.168.10.32:63661');
@@ -86,9 +87,12 @@ class TestClient extends LanClient {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('scanning a saved Proxy refreshes the one host card', (
     tester,
   ) async {
+    tester.platformDispatcher.localeTestValue = const Locale('en');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     final store = LocalState(TestPlatform())..devices.add(saved);
     final pendingKey = store.key(saved, 'project', 'pending');
     final action = PendingText.begin('project', 'pending', 'original request');

@@ -161,12 +161,19 @@ class _TimelineActivitiesState extends State<TimelineActivities> {
     }
     final summary = counts.entries
         .map((entry) {
-          final unit =
-              entry.key.endsWith(context.agmaText('文件', 'Files')) &&
-                  entry.key != context.agmaText('浏览文件', 'Browse files')
-              ? context.agmaText(' 个', ' items')
-              : context.agmaText(' 次', ' times');
-          return '${entry.key} ${entry.value}$unit';
+          final files =
+              entry.key.endsWith(context.agmaText('文件', 'file')) ||
+              entry.key.endsWith('files') ||
+              entry.key.contains('文件');
+          if (context.agmaUsesChinese) {
+            final unit = files && entry.key != '浏览文件' ? ' 个' : ' 次';
+            return '${entry.key} ${entry.value}$unit';
+          }
+          final noun = entry.key.toLowerCase();
+          if (entry.value == 1 || noun.endsWith('s')) {
+            return '${entry.value} $noun';
+          }
+          return '${entry.value} ${noun}s';
         })
         .join(' · ');
     final unsuccessful = widget.items.any(
@@ -175,7 +182,7 @@ class _TimelineActivitiesState extends State<TimelineActivities> {
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
       childrenPadding: const EdgeInsetsDirectional.only(start: 6),
-      minTileHeight: 30,
+      minTileHeight: 48,
       iconColor: foreground,
       collapsedIconColor: foreground,
       shape: const Border(),
@@ -348,7 +355,7 @@ class _TimelineActivityRow extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 26),
+        constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           spacing: 6,
           children: [
@@ -407,7 +414,7 @@ class _FileRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 26),
+        constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           spacing: 6,
           children: [
@@ -437,8 +444,8 @@ class _FileRow extends StatelessWidget {
             else
               Text(switch (file.kind) {
                 'add' => context.agmaText('新增', 'Added'),
-                'delete' => context.agmaText('删除', 'Delete'),
-                _ => context.agmaText('修改', 'Modify'),
+                'delete' => context.agmaText('删除', 'Deleted'),
+                _ => context.agmaText('修改', 'Modified'),
               }, style: style),
           ],
         ),

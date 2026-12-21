@@ -59,7 +59,7 @@ class ModelPicker extends StatelessWidget {
                   : context.agmaText('选择模型', 'Select model'));
     return Align(
       alignment: alignment,
-      widthFactor: naturalWidth && creating ? 1 : null,
+      widthFactor: 1,
       child: Tooltip(
         message: steering
             ? context.agmaText(

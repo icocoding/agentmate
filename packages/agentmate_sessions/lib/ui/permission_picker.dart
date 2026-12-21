@@ -37,7 +37,11 @@ class CompactPermissionButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.shield_outlined, size: 18, semanticLabel: label),
+            const Icon(Icons.shield_outlined, size: 18),
+            if (label case final text?) ...[
+              const SizedBox(width: 4),
+              Text(text),
+            ],
             const Icon(Icons.expand_more_rounded, size: 15),
           ],
         ),
@@ -127,7 +131,7 @@ class CodexPermissionPicker extends StatelessWidget {
     if (compact && !readOnly && !steering && mode == null) {
       return CompactPermissionButton(
         tooltip: context.agmaText('设置会话权限', 'Set conversation permissions'),
-        label: mode?.label(context),
+        label: context.agmaText('权限', 'Permissions'),
         danger: mode?.fullAccess == true,
         selected: selected != null,
         onPressed: onChanged == null ? null : () => _open(context),

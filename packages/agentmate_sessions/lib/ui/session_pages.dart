@@ -26,16 +26,17 @@ class ConnectionsPage extends StatelessWidget {
     appBar: AppBar(
       leading: drawer == null ? null : const AgmaMenuButton(),
       titleSpacing: 4,
-      title: TextButton.icon(
-        onPressed: onAdd,
-        icon: const Icon(Icons.add_rounded, size: 20),
-        label: Text(context.agmaText('添加连接', 'Add connection')),
-      ),
+      title: Text(context.agmaText('Agma 社区版', 'Agma Community')),
       actions: [
+        TextButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.add_rounded, size: 20),
+          label: Text(context.agmaText('添加连接', 'Add connection')),
+        ),
         IconButton(
           tooltip:
               refreshTooltip ?? context.agmaText('刷新连接', 'Refresh connections'),
-          onPressed: onAdd == null ? null : onRefresh,
+          onPressed: onRefresh,
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
@@ -75,13 +76,37 @@ class DirectConnectionsSection extends StatelessWidget {
   final Widget hosts;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 18),
-    child: ConnectionSection(
-      context.agmaText('直连模式', 'Direct Connect'),
-      child: hasHosts ? hosts : DirectPairTile(onTap: onPair),
-    ),
-  );
+  Widget build(BuildContext context) {
+    if (!hasHosts) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          children: [
+            EmptyStateNotice(
+              icon: Icons.phonelink_setup_outlined,
+              title: context.agmaText('连接这台电脑', 'Connect this computer'),
+              body: context.agmaText(
+                '1. 在电脑上安装并启动 Agma Proxy\n2. 手机和电脑连到同一网络\n3. 扫描电脑上的二维码，再在电脑确认六位配对码',
+                '1. Install and start Agma Proxy on your computer\n2. Put the phone and computer on the same network\n3. Scan the QR code, then confirm the 6-digit code on the computer',
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: onPair,
+              icon: const Icon(Icons.qr_code_scanner_rounded),
+              label: Text(context.agmaText('扫码连接', 'Scan to connect')),
+            ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: ConnectionSection(
+        context.agmaText('已连接的电脑', 'Connected computers'),
+        child: hosts,
+      ),
+    );
+  }
 }
 
 class ProjectDirectoryPage extends StatelessWidget {
@@ -137,22 +162,41 @@ class DirectoryNotice extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-      child: Row(
-        children: [
-          Expanded(child: Text(text)),
-          if (onRetry != null)
-            TextButton(
-              onPressed: onRetry,
-              child: Text(context.agmaText('重试', 'Retry')),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.errorContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            child: Row(
+              children: [
+                Icon(Icons.error_outline, color: colors.onErrorContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: TextStyle(color: colors.onErrorContainer),
+                  ),
+                ),
+                if (onRetry != null)
+                  TextButton(
+                    onPressed: onRetry,
+                    child: Text(context.agmaText('重试', 'Retry')),
+                  ),
+              ],
             ),
-        ],
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Centered empty state with a short reason and the next step.
@@ -313,7 +357,7 @@ class DirectoryConnectionActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<String>(
-    tooltip: context.agmaText('设备设置', 'Device settings'),
+    tooltip: context.agmaText('更多操作', 'More actions'),
     onSelected: (choice) {
       if (choice == 'refresh') onRefresh();
       if (choice == 'leave') onLeave();
@@ -321,11 +365,11 @@ class DirectoryConnectionActions extends StatelessWidget {
     itemBuilder: (_) => [
       PopupMenuItem(
         value: 'refresh',
-        child: Text(context.agmaText('刷新会话', 'Refresh conversation')),
+        child: Text(context.agmaText('刷新项目', 'Refresh projects')),
       ),
       PopupMenuItem(
         value: 'leave',
-        child: Text(context.agmaText('离开当前连接', 'Leave current connection')),
+        child: Text(context.agmaText('返回上一页', 'Go back')),
       ),
     ],
   );

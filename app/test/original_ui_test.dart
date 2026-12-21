@@ -303,7 +303,9 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
   testWidgets(
     'Desktop steering retries the original queue item and keeps the draft',
     (tester) async {
@@ -514,8 +516,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('完整消息'), findsOneWidget);
     expect(find.textContaining('opaque.json'), findsNothing);
-    await tester.tap(find.text('继续读取'));
-    await tester.pumpAndSettle();
     expect(find.text(MessagePresentationTransport.body), findsOneWidget);
     expect(find.textContaining('My request:'), findsNothing);
 
@@ -559,17 +559,16 @@ void main() {
   testWidgets('the community app uses the original direct connection flow', (
     tester,
   ) async {
+    tester.platformDispatcher.localeTestValue = const Locale('en');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     await tester.pumpWidget(AgmaApp(platform: TestDevice()));
     await tester.pumpAndSettle();
     expect(find.text('Add connection'), findsOneWidget);
-    expect(find.text('Direct Connect'), findsOneWidget);
+    expect(find.text('Connect this computer'), findsOneWidget);
     await tester.tap(find.text('Scan to connect'));
     await tester.pumpAndSettle();
     expect(find.text('Connect to Agma Proxy on your computer'), findsOneWidget);
-    expect(
-      find.text('Generate a pairing QR code on your computer'),
-      findsOneWidget,
-    );
+    expect(find.text('Generate a QR code on your computer'), findsOneWidget);
     expect(find.text('Scan QR code'), findsOneWidget);
     expect(find.text('Paste pairing link'), findsOneWidget);
   });
@@ -577,6 +576,8 @@ void main() {
   testWidgets('saved connection hides only the inline QR entry', (
     tester,
   ) async {
+    tester.platformDispatcher.localeTestValue = const Locale('en');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     final device = LanDevice(
       Uri.parse('https://127.0.0.1:64500'),
       'invalid-fixture-certificate',
@@ -661,6 +662,8 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
+    tester.platformDispatcher.localeTestValue = const Locale('en');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     final platform = TestDevice();
     await tester.pumpWidget(AgmaApp(platform: platform));
     await tester.pumpAndSettle();
@@ -692,10 +695,19 @@ void main() {
     );
   });
 
-  testWidgets('English defaults and the language selection survives restart', (
+  testWidgets('language follows the system until a choice survives restart', (
     tester,
   ) async {
+    tester.platformDispatcher.localeTestValue = const Locale('zh');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     final platform = TestDevice();
+    await tester.pumpWidget(AgmaApp(platform: platform));
+    await tester.pumpAndSettle();
+    expect(find.text('添加连接'), findsOneWidget);
+    expect(find.text('连接这台电脑'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.platformDispatcher.localeTestValue = const Locale('en');
     await tester.pumpWidget(AgmaApp(platform: platform));
     await tester.pumpAndSettle();
     expect(find.text('Add connection'), findsOneWidget);
@@ -706,7 +718,7 @@ void main() {
     await tester.tap(find.text('简体中文'));
     await tester.pumpAndSettle();
     expect(find.text('添加连接'), findsOneWidget);
-    expect(find.text('扫码直连'), findsOneWidget);
+    expect(find.text('扫码连接'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(AgmaApp(platform: platform));

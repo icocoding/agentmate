@@ -5,23 +5,7 @@ class ConversationTheme extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context);
-    final dark = base.brightness == Brightness.dark;
-    final palette = base.colorScheme.copyWith(
-      surface: dark ? const Color(0xff161618) : null,
-      surfaceContainerLow: dark ? const Color(0xff222225) : null,
-      surfaceContainerHigh: dark ? const Color(0xff2b2b2e) : null,
-      outlineVariant: dark ? const Color(0xff3b3b40) : null,
-    );
-    return Theme(
-      data: base.copyWith(
-        colorScheme: palette,
-        scaffoldBackgroundColor: palette.surface,
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => child;
 }
 
 class ConversationTitle extends StatelessWidget {

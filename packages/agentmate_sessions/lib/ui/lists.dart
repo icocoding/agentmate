@@ -105,12 +105,13 @@ class ProjectTitle extends StatelessWidget {
               style: theme.textTheme.titleMedium,
             ),
           ),
-          if (accountLabel case final account?) ...[
+          if (accountLabel != null &&
+              MediaQuery.textScalerOf(context).scale(14) < 20) ...[
             const SizedBox(width: 6),
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: constraints.maxWidth * .36),
               child: Text(
-                account,
+                accountLabel!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelMedium?.copyWith(color: secondary),
@@ -203,7 +204,7 @@ class DirectPairTile extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 8),
     child: ListTile(
       leading: const ConnectionGlyph(Icons.lan_outlined),
-      title: Text(context.agmaText('扫码直连', 'Scan to connect')),
+      title: Text(context.agmaText('扫码连接', 'Scan to connect')),
       subtitle: Text(
         context.agmaText(
           '支持局域网和可访问的公网 IP',
@@ -261,7 +262,7 @@ class ProjectTile extends StatelessWidget {
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: onTap,
     );
-    return remote ? Card.outlined(child: tile) : Card(child: tile);
+    return Card(child: tile);
   }
 }
 
@@ -284,11 +285,11 @@ class ThreadTile extends StatelessWidget {
     final tile = ListTile(
       leading: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
       title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text(subtitle),
+      subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
       trailing: trailing,
       onTap: onTap,
     );
-    return remote ? tile : Card(child: tile);
+    return Card(child: tile);
   }
 }
 
@@ -366,7 +367,7 @@ class ConnectionGroup extends StatelessWidget {
                     children: [
                       if (status != null || online)
                         ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 114),
+                          constraints: const BoxConstraints(maxWidth: 148),
                           child: ConnectionStateLabel(
                             status ?? context.agmaText('在线', 'Online'),
                             online: online,

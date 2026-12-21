@@ -1209,7 +1209,7 @@ func TestDirectHTTPSAuthorizationAndRecovery(t *testing.T) {
 	projectPage := projectRequest(http.MethodGet, "", nil).Body.String()
 	card := strings.SplitN(strings.SplitN(projectPage, `id="project-`+native+`"`, 2)[1], "</article>", 2)[0]
 	key := regexp.MustCompile(`name="key" value="([a-f0-9]+)"`).FindStringSubmatch(card)[1]
-	if !strings.Contains(card, "编辑资料") || !strings.Contains(card, "已允许新建会话") {
+	if !strings.Contains(card, "编辑资料") || !strings.Contains(card, "允许新建会话") {
 		t.Fatal("native Codex project is missing the shared permission and edit controls")
 	}
 	form := url.Values{"action": {"project-create"}, "id": {native}, "key": {key}, "csrf": {"fixture-csrf"}, "allowed": {"0"}}

@@ -19,6 +19,9 @@ var lanCSS string
 //go:embed lan.html
 var lanHTML string
 
+//go:embed pair.js
+var PairScript string
+
 //go:embed connections.html
 var connectionsHTML string
 
@@ -26,6 +29,8 @@ var connectionsHTML string
 var settingsHTML string
 
 const LogoPath = "/assets/agma-open-source.svg"
+const PairScriptPath = "/assets/pair.js"
+const PairStatusPath = "/pair-status"
 const DirectPath = "/"
 const ConnectionsPath = "/connections"
 const LegacyDirectPath = "/direct"
@@ -65,7 +70,8 @@ type DirectPage struct {
 	Brand, CSRF, Label, Endpoint, Error string
 	HostName, HostRemark                string
 	Pending, Invitation                 string
-	QR                                  bool
+	QR, Expired, OnSettings             bool
+	ExpiresUnix                         int64
 	Devices                             []Device
 	ShowConnections                     bool
 }
@@ -80,15 +86,15 @@ type Workspace struct {
 }
 
 type ConnectionSettings struct {
-	Brand, CSRF, Revision, Error          string
-	ProjectPage                           *ProjectPage
-	LANEditor                             *ConnectionEditor
-	RemoveLANConnection                   bool
-	Status                                ConnectionStatus
-	Desktop                               DesktopServices
-	Network                               LANConnections
-	Pending, Unavailable, ShowConnections bool
-	ACPEnabled                            bool
+	Brand, CSRF, Revision, Error                      string
+	ProjectPage                                       *ProjectPage
+	LANEditor                                         *ConnectionEditor
+	RemoveLANConnection                               bool
+	Status                                            ConnectionStatus
+	Desktop                                           DesktopServices
+	Network                                           LANConnections
+	Pending, Unavailable, ShowConnections, OnSettings bool
+	ACPEnabled                                        bool
 }
 
 var settings = template.Must(template.Must(template.Must(direct.Clone()).Funcs(template.FuncMap{
@@ -101,6 +107,8 @@ func WriteDirect(w http.ResponseWriter, status int, page DirectPage) {
 }
 
 func WriteConnectionSettings(w http.ResponseWriter, status int, page ConnectionSettings) {
+	page.OnSettings = true
+	page.ShowConnections = true
 	writeConsole(w, status)
 	_ = settings.Execute(w, page)
 }

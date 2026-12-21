@@ -34,22 +34,20 @@ class _AgmaMenuSwipeState extends State<AgmaMenuSwipe> {
         Theme.of(context).platform == TargetPlatform.android &&
         ModalRoute.of(context)?.isFirst == true;
     return PopScope<Object?>(
-      canPop: !handlesAndroidBack,
+      canPop: !handlesAndroidBack || !Scaffold.of(context).isDrawerOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || !handlesAndroidBack) return;
         final scaffold = Scaffold.of(context);
-        if (scaffold.isDrawerOpen) {
-          scaffold.closeDrawer();
-        } else {
-          scaffold.openDrawer();
-        }
+        if (scaffold.isDrawerOpen) scaffold.closeDrawer();
       },
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         excludeFromSemantics: true,
         onHorizontalDragStart: (details) => _startX = details.globalPosition.dx,
         onHorizontalDragEnd: (details) {
-          if (_startX - details.globalPosition.dx >= 56) {
+          final fromLeadingEdge = _startX <= 32;
+          final opened = details.globalPosition.dx - _startX >= 56;
+          if (fromLeadingEdge && opened) {
             Scaffold.of(context).openDrawer();
           }
         },

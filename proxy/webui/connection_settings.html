@@ -18,14 +18,12 @@
       {{template "project-page" .ProjectPage}}
     {{else if .LANEditor}}
       {{if .RemoveLANConnection}}{{template "connection-removal" .LANEditor}}{{else}}{{template "connection-editor" .LANEditor}}{{end}}
-      <p class="back-link"><a href="/connections">连接配置</a></p>
     {{else}}
       {{template "connection-status" .Status}}
       {{template "desktop-services" .Desktop}}
       {{template "lan-connections" .Network}}
     {{end}}
   {{end}}
-  {{if not .ProjectPage}}{{template "console-back-link"}}{{end}}
 </main>
 {{if .ProjectPage}}<script src="/assets/local-projects.js"></script>{{end}}
 </body>

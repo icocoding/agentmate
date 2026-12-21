@@ -62,7 +62,11 @@ class ThreadStatus extends StatelessWidget {
         if (unread && !stale)
           Tooltip(
             message: context.agmaText('有未读消息', 'Unread messages'),
-            child: Icon(Icons.circle, color: Colors.deepOrange, size: 10),
+            child: Icon(
+              Icons.circle,
+              color: Theme.of(context).colorScheme.error,
+              size: 10,
+            ),
           )
         else
           Icon(

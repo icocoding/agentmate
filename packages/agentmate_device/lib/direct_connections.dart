@@ -132,6 +132,10 @@ String errorText(Object? error, {bool chinese = true}) => switch (error) {
     chinese ? '无法保存关注的会话。' : 'Could not save watched conversations.',
   SessionFailure(code: 'REQUEST_CONFLICT') =>
     (chinese ? '此编号已用于另一项提交。' : 'This request ID is already in use.'),
+  SessionFailure(code: 'QR_SCAN_FAILED') =>
+    (chinese
+        ? '无法扫描二维码。请允许相机权限，或改用粘贴配对链接。'
+        : 'Could not scan the QR code. Allow camera access, or paste the pairing link instead.'),
   _ => (chinese ? '请求暂未完成。请重试。' : 'Could not complete the request. Try again.'),
 };
 
@@ -704,7 +708,7 @@ class _DirectConnectionsState extends State<DirectConnections>
                 ),
               ],
             ),
-            onTap: refresh,
+            onTap: () => open(device, codex),
             children: ui.RemoteConnections(
               key: ValueKey(device.token),
               read: () => connectionSources(device),
@@ -734,6 +738,7 @@ class _DirectConnectionsState extends State<DirectConnections>
       if (failure != null)
         ui.DirectoryNotice(
           text: errorText(failure, chinese: context.agmaUsesChinese),
+          onRetry: restore,
         ),
       if (store.devices.isEmpty)
         ui.DirectConnectionsSection(
@@ -744,7 +749,7 @@ class _DirectConnectionsState extends State<DirectConnections>
       else ...[
         const SizedBox(height: 18),
         ui.ConnectionHostSection(
-          title: context.agmaText('直连模式', 'Direct Connect'),
+          title: context.agmaText('已连接的电脑', 'Connected computers'),
           hosts: [
             for (final device in store.devices)
               Padding(
@@ -760,11 +765,10 @@ class _DirectConnectionsState extends State<DirectConnections>
 }
 
 /// Setup steps for Agma Proxy in the public repository README.
-final proxySetupGuide = Uri.https(
+Uri proxySetupGuide({required bool chinese}) => Uri.https(
   'github.com',
   '/icocoding/agentmate',
-  null,
-).replace(fragment: '连接电脑');
+).replace(fragment: chinese ? '连接电脑' : '安装本机-proxy');
 
 class PairingGuide extends StatefulWidget {
   const PairingGuide(this.platform, this.client, this.store, {super.key});
@@ -819,14 +823,14 @@ class _PairingGuideState extends State<PairingGuide> {
     verification: code,
     installHelp: () => unawaited(
       widget.platform
-          .openMessageLink(proxySetupGuide)
+          .openMessageLink(proxySetupGuide(chinese: context.agmaUsesChinese))
           .catchError((Object _) {}),
     ),
     error: failure == null
         ? null
-        : Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(errorText(failure, chinese: context.agmaUsesChinese)),
+        : ui.PairingErrorNotice(
+            text: errorText(failure, chinese: context.agmaUsesChinese),
+            onRetry: () => pair(widget.platform.scanPairingQR),
           ),
   );
 }
@@ -853,7 +857,12 @@ class _InvitationDialogState extends State<InvitationDialog> {
       autocorrect: false,
       enableSuggestions: false,
       maxLines: 2,
-      decoration: const InputDecoration(hintText: 'agma-lan://v1?…'),
+      decoration: InputDecoration(
+        hintText: context.agmaText(
+          '粘贴电脑上显示的配对链接',
+          'Paste the pairing link shown on the computer',
+        ),
+      ),
     ),
     actions: [
       TextButton(
@@ -1036,13 +1045,15 @@ class _ProjectsState extends State<Projects> {
                 ),
               ),
             if (sections.isEmpty)
-              Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  context.agmaText(
-                    '暂无已授权项目。请在电脑上配置。',
-                    'No authorized projects. Configure access on your computer.',
-                  ),
+              ui.EmptyStateNotice(
+                icon: Icons.folder_off_outlined,
+                title: context.agmaText(
+                  '还没有已授权项目',
+                  'No authorized projects yet',
+                ),
+                body: context.agmaText(
+                  '请在电脑上的 Agma 本机控制台里授权项目。',
+                  'Authorize projects in the Agma console on your computer.',
                 ),
               ),
             if (remote)
@@ -1207,8 +1218,8 @@ class _ThreadsState extends State<Threads> {
                         'Start a new conversation below.',
                       )
                     : context.agmaText(
-                        '手机只显示电脑已授权的会话。在电脑的 Agma Proxy 本机控制台「连接配置」里授权，或在下方开启新会话。',
-                        'Only conversations your computer has shared appear here. Share them under Connection Configuration in the Agma Proxy console, or start a new conversation below.',
+                        '这里只显示电脑已授权的会话。可以在电脑的本机控制台里授权，或在下方开启新会话。',
+                        'Only conversations your computer has shared appear here. Share them in the console on your computer, or start a new conversation below.',
                       ),
               ),
             for (final thread in snapshot.data!.rows)
@@ -1362,7 +1373,7 @@ class _ConversationState extends State<Conversation> {
       (editing != null ||
           (isSteering
               ? canSteer && activeTurn == draftSteerTurn
-              : !requiresMode || (supportsQueue && queueSelected)));
+              : !requiresMode || supportsQueue));
   Json get scope => {
     'project_id': widget.project.id,
     if (thread case final current?) 'thread_id': current.id,
@@ -1440,7 +1451,7 @@ class _ConversationState extends State<Conversation> {
           final turn = dshRun == null ? null : optionalField(dshRun, 'turn_id');
           final canQueue = dshRun?['can_queue'] == true;
           if (activeTurn != turn || supportsQueue != canQueue) {
-            queueSelected = false;
+            queueSelected = canQueue;
           }
           activeTurn = turn;
           supportsQueue = canQueue;
@@ -1734,8 +1745,13 @@ class _ConversationState extends State<Conversation> {
         ),
       if (failure != null)
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-          child: Text(errorText(failure, chinese: context.agmaUsesChinese)),
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
+          child: ui.DirectoryNotice(
+            text: errorText(failure, chinese: context.agmaUsesChinese),
+            onRetry: sending || pending == null
+                ? null
+                : () => send(recover: true),
+          ),
         ),
       if (conversion != null)
         TextButton(
@@ -1748,7 +1764,18 @@ class _ConversationState extends State<Conversation> {
           ),
         ),
       if (pending case final action?) ...[
-        Semantics(liveRegion: true, child: SelectableText(action.id)),
+        ExpansionTile(
+          title: Text(context.agmaText('详情', 'Details')),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Semantics(
+                liveRegion: true,
+                child: SelectableText(action.id),
+              ),
+            ),
+          ],
+        ),
         if (showRecovery) pendingAction(),
       ],
     ],
@@ -1816,7 +1843,7 @@ class _ConversationState extends State<Conversation> {
     alignment: widget.project.isDsh
         ? AlignmentDirectional.centerStart
         : AlignmentDirectional.centerEnd,
-    compact: !widget.project.isDsh || !creating,
+    compact: widget.project.isDsh ? !creating : false,
     harness: widget.project.isDsh,
     creating: creating,
     steering: isSteering || usesDesktopSettings,
@@ -1832,7 +1859,7 @@ class _ConversationState extends State<Conversation> {
   );
 
   Widget reasoningPicker() => ui.ReasoningPicker(
-    iconOnly: !widget.project.isDsh,
+    iconOnly: false,
     current: selectedModel == null || usesDesktopSettings
         ? thread?.reasoning
         : null,
@@ -1856,7 +1883,14 @@ class _ConversationState extends State<Conversation> {
       if (!mounted || thread?.id != id || workingQueue) return;
       final next = optionalField(data, 'active_turn');
       setState(() {
-        if (activeTurn != next) queueSelected = false;
+        if (activeTurn != next) {
+          queueSelected = next != null;
+          if (draftSteerTurn != null && draftSteerTurn != next) {
+            draftSteerTurn = null;
+          }
+        } else if (next != null && !isSteering) {
+          queueSelected = true;
+        }
         activeTurn = next;
         supportsQueue = data['supports_queue'] == true;
         supportsStop = data['can_stop'] == true;
@@ -2058,13 +2092,13 @@ class _ConversationState extends State<Conversation> {
       }
       return ui.ConversationSendModes(
         steering: isSteering,
-        queued: !requiresMode || queueSelected,
+        queued: !isSteering && (!requiresMode || supportsQueue),
         canSteer: canSteer,
         canQueue: supportsQueue || !requiresMode,
         onSteer: sending
             ? null
             : (selected) => selectSendMode(turn: selected ? activeTurn : null),
-        onQueue: sending ? null : (selected) => selectSendMode(queue: selected),
+        onQueue: sending ? null : (_) => selectSendMode(queue: true),
       );
     },
   );
@@ -2478,14 +2512,21 @@ class _ConversationState extends State<Conversation> {
     const usageKey = ValueKey('harness-usage-footer');
     final history = ordered.isEmpty && footerCount == 0 && older == null
         ? Center(
-            child: Text(
-              reading
-                  ? context.agmaText('正在读取…', 'Loading…')
-                  : context.agmaText(
-                      '此会话暂无可显示的文字。',
-                      'No messages to display in this conversation.',
+            child: reading
+                ? CircularProgressIndicator(
+                    semanticsLabel: context.agmaText('正在读取…', 'Loading…'),
+                  )
+                : ui.EmptyStateNotice(
+                    icon: Icons.chat_bubble_outline_rounded,
+                    title: context.agmaText(
+                      '此会话暂无可显示的文字',
+                      'No messages to display',
                     ),
-            ),
+                    body: context.agmaText(
+                      '可以下拉刷新，或从右上角重新读取。',
+                      'Pull to refresh, or reload from the menu.',
+                    ),
+                  ),
           )
         : ui.ConversationTimeline(
             scroll: scroll,
@@ -2709,24 +2750,14 @@ class _ConversationState extends State<Conversation> {
                 builder: (context, value, _) {
                   final hasDraft =
                       value.text.trim().isNotEmpty || attachments.isNotEmpty;
-                  if (canStop && !hasDraft && !sending) {
-                    return ui.StopConversationButton(
-                      onPressed: stopEnabled ? stopTurn : null,
-                    );
-                  }
-                  return ui.SendArrow(
+                  final sendButton = ui.SendArrow(
                     tooltip: sending
                         ? context.agmaText('发送中', 'Sending')
                         : hasDraft && !readyToSend
-                        ? (widget.project.isDsh && !supportsQueue
-                              ? context.agmaText(
-                                  '等待本轮结束',
-                                  'Wait for this turn to finish',
-                                )
-                              : context.agmaText(
-                                  '先选择发送方式',
-                                  'Select a send mode first',
-                                ))
+                        ? context.agmaText(
+                            '等待本轮结束',
+                            'Wait for this turn to finish',
+                          )
                         : context.agmaText('发送追加消息', 'Send follow-up'),
                     working: sending,
                     send:
@@ -2738,6 +2769,35 @@ class _ConversationState extends State<Conversation> {
                             !hasDraft
                         ? null
                         : send,
+                  );
+                  final blocked = hasDraft && !readyToSend && !sending;
+                  final controls = canStop && !sending
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ui.StopConversationButton(
+                              onPressed: stopEnabled ? stopTurn : null,
+                            ),
+                            if (hasDraft) sendButton,
+                          ],
+                        )
+                      : sendButton;
+                  if (!blocked) return controls;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 120),
+                        child: Text(
+                          context.agmaText(
+                            '等待本轮结束',
+                            'Wait for this turn to finish',
+                          ),
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                      ),
+                      controls,
+                    ],
                   );
                 },
               ),
