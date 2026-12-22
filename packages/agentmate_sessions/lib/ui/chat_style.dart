@@ -23,7 +23,7 @@ class ConversationTitle extends StatelessWidget {
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w700,
           ),
-          maxLines: 2,
+          maxLines: MediaQuery.textScalerOf(context).scale(14) >= 20 ? 4 : 2,
           overflow: TextOverflow.ellipsis,
         ),
         Text(

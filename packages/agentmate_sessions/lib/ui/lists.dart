@@ -102,7 +102,7 @@ class ProjectTitle extends StatelessWidget {
             child: Text(
               title,
               maxLines: MediaQuery.textScalerOf(context).scale(14) >= 20
-                  ? 2
+                  ? 3
                   : 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium,
@@ -311,7 +311,7 @@ class ThreadTile extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: largeText ? 4 : 3,
+                      maxLines: largeText ? 8 : 3,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
@@ -383,6 +383,20 @@ class ConnectionGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final children = this.children;
     final theme = Theme.of(context);
+    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 20;
+    final stateLabel = status != null || online
+        ? ConnectionStateLabel(
+            status ?? context.agmaText('在线', 'Online'),
+            online: online,
+            singleLine: true,
+          )
+        : null;
+    final remarkText = remark != null && remark!.isNotEmpty
+        ? Text(remark!, maxLines: 2, overflow: TextOverflow.ellipsis)
+        : null;
+    final hintText = children == null || showConnectHint
+        ? Text(context.agmaText('查看连接源', 'View connection source'))
+        : null;
     return Card.outlined(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -398,31 +412,33 @@ class ConnectionGroup extends StatelessWidget {
               header: true,
               child: Text(
                 label,
-                maxLines: 3,
+                maxLines: largeText ? 4 : 3,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium,
               ),
             ),
-            subtitle: remark != null && remark!.isNotEmpty
-                ? Text(remark!, maxLines: 2, overflow: TextOverflow.ellipsis)
-                : children == null || showConnectHint
-                ? Text(context.agmaText('查看连接源', 'View connection source'))
-                : null,
-            trailing: status == null && !online && menu == null
+            subtitle: largeText && stateLabel != null
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      stateLabel,
+                      if (remarkText != null) remarkText else ?hintText,
+                    ],
+                  )
+                : remarkText ?? hintText,
+            trailing: largeText
+                ? menu
+                : status == null && !online && menu == null
                 ? null
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (status != null || online)
+                      if (stateLabel != null)
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 148),
-                          child: ConnectionStateLabel(
-                            status ?? context.agmaText('在线', 'Online'),
-                            online: online,
-                            singleLine: true,
-                          ),
+                          child: stateLabel,
                         ),
-                      if (menu != null && (status != null || online))
+                      if (menu != null && stateLabel != null)
                         const SizedBox(width: 8),
                       ?menu,
                     ],

@@ -129,6 +129,9 @@ class ProjectDirectoryPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     drawer: drawer,
     appBar: AppBar(
+      toolbarHeight: MediaQuery.textScalerOf(context).scale(14) >= 20
+          ? 112
+          : null,
       leading: drawer != null
           ? const AgmaMenuButton()
           : ModalRoute.of(context)?.impliesAppBarDismissal == true
