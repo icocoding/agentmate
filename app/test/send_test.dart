@@ -140,6 +140,13 @@ class SendTransport extends LanTransport {
         'can_stop': activeTurn != null,
       };
     }
+    if (method == 'turns.stop') {
+      activeTurn = null;
+      return {
+        'turn_id': parameters['turn_id'],
+        'status': 'stopRequested',
+      };
+    }
     if (method == 'reasoning.list') {
       return {
         'current': 'high',
@@ -315,6 +322,25 @@ void main() {
     expect(find.text('已进入 Codex 队列'), findsNothing);
     expect(find.text('Also check this'), findsOneWidget);
     expect(transport.calls, contains('messages.steer'));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('stopping a running turn clears the stop request', (tester) async {
+    final transport = SendTransport()..activeTurn = 'turn-1';
+    await pumpConversation(
+      tester,
+      transport,
+      thread: const SessionThread('native-thread', 'Send conversation', true),
+    );
+
+    expect(find.byTooltip('停止执行'), findsOneWidget);
+    await tester.tap(find.byTooltip('停止执行'));
+    await tester.pumpAndSettle();
+    expect(transport.calls, contains('turns.stop'));
+    expect(find.text('已请求停止执行'), findsNothing);
+    expect(find.text('已停止执行。'), findsOneWidget);
+    expect(find.byTooltip('停止执行'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

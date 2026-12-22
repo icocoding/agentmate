@@ -175,6 +175,9 @@ func QueueOrStart(ctx context.Context, call Call, thread Thread, request, text s
 func QueueInputOrStart(ctx context.Context, call Call, thread Thread, request string, input []map[string]any) (state, turn string, err error) {
 	err = Queue(ctx, call, thread.ID, request, input)
 	if !Unsupported(err) {
+		if err == nil {
+			StartIdleQueue(ctx, call, thread.ID)
+		}
 		return "queued", "", err
 	}
 	turn, err = startIdleTurn(ctx, call, thread, request, input, "", "", ChatPermission{})

@@ -22,6 +22,33 @@ type QueuePage struct {
 	Next string       `json:"nextCursor"`
 }
 
+// StartIdleQueue starts the paused queue head when the thread is not running.
+// An interrupt can leave later phone messages queued until this start.
+func StartIdleQueue(ctx context.Context, call Call, thread string) {
+	current, err := Read(ctx, call, thread)
+	if err != nil || current.Status.Type == "active" {
+		return
+	}
+	if current.Status.Type == "notLoaded" {
+		var resumed struct{}
+		if err := call(ctx, "thread/resume", map[string]any{"threadId": thread, "excludeTurns": true}, &resumed); err != nil {
+			return
+		}
+		current, err = Read(ctx, call, thread)
+		if err != nil || current.Status.Type == "active" {
+			return
+		}
+	}
+	page, err := ReadQueue(ctx, call, thread, "")
+	if err != nil || len(page.Data) == 0 || page.Data[0].ID == "" {
+		return
+	}
+	var started json.RawMessage
+	_ = call(ctx, "thread/queue/start", map[string]string{
+		"threadId": thread, "queuedSubmissionId": page.Data[0].ID,
+	}, &started)
+}
+
 func ReadQueue(ctx context.Context, call Call, thread, cursor string) (QueuePage, error) {
 	params := map[string]any{"threadId": thread, "limit": 50}
 	if cursor != "" {

@@ -1894,6 +1894,13 @@ class _ConversationState extends State<Conversation> {
       if (!mounted || thread?.id != id || workingQueue) return;
       final next = optionalField(data, 'active_turn');
       setState(() {
+        final stopped = stoppingTurn;
+        if (stopped != null && next != stopped) {
+          notice = next == null
+              ? context.agmaText('已停止执行。', 'Execution stopped.')
+              : context.agmaText('原执行已结束。', 'The original run has ended.');
+          stoppingTurn = null;
+        }
         if (activeTurn != next) {
           queueSelected = next != null;
           if (draftSteerTurn != null && draftSteerTurn != next) {
