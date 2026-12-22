@@ -139,17 +139,27 @@ class ProjectDirectoryPage extends StatelessWidget {
       title: title,
       actions: actions,
     ),
-    bottomNavigationBar: footer,
     body: AgmaMenuSwipe(
       enabled: drawer != null,
-      child: RefreshIndicator(
-        triggerMode: RefreshIndicatorTriggerMode.anywhere,
-        onRefresh: onRefresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: rows,
-        ),
+      child: Stack(
+        children: [
+          RefreshIndicator(
+            triggerMode: RefreshIndicatorTriggerMode.anywhere,
+            onRefresh: onRefresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                4,
+                16,
+                footer == null ? 24 : 108,
+              ),
+              children: rows,
+            ),
+          ),
+          if (footer != null)
+            Positioned(left: 0, right: 0, bottom: 0, child: footer!),
+        ],
       ),
     ),
   );

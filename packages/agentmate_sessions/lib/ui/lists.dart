@@ -87,8 +87,9 @@ class ProjectTitle extends StatelessWidget {
             : context.agmaText('在线', 'Online'),
       'UNAUTHORIZED' ||
       'FORBIDDEN' => context.agmaText('授权受限', 'Limited access'),
-      'CONNECTOR_OFFLINE' || 'NETWORK_ERROR' || 'REMOTE_HOST_UNAVAILABLE' =>
-        context.agmaText('离线', 'Offline'),
+      'CONNECTOR_OFFLINE' ||
+      'NETWORK_ERROR' ||
+      'REMOTE_HOST_UNAVAILABLE' => context.agmaText('离线', 'Offline'),
       _ => context.agmaText('连接异常', 'Connection error'),
     };
     final theme = Theme.of(context);
@@ -147,13 +148,19 @@ class StartConversationButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SafeArea(
     top: false,
-    minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FilledButton.icon(
           onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            elevation: 6,
+            shadowColor: Theme.of(context).colorScheme.shadow,
+            minimumSize: const Size.fromHeight(52),
+            shape: const StadiumBorder(),
+          ),
           icon: const Icon(Icons.add_comment_outlined),
           label: Text(
             pending
@@ -295,7 +302,11 @@ class ThreadTile extends StatelessWidget {
 
 /// Recent times read as "Today 23:14" or "Yesterday 09:02"; older ones keep
 /// the date, without the year when it is the current one.
-String agmaDisplayTime(BuildContext context, DateTime timestamp, {DateTime? now}) {
+String agmaDisplayTime(
+  BuildContext context,
+  DateTime timestamp, {
+  DateTime? now,
+}) {
   final local = timestamp.toLocal();
   final localization = MaterialLocalizations.of(context);
   final time = localization.formatTimeOfDay(
