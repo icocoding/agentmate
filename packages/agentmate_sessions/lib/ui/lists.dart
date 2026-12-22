@@ -94,43 +94,48 @@ class ProjectTitle extends StatelessWidget {
     };
     final theme = Theme.of(context);
     final secondary = theme.colorScheme.onSurfaceVariant;
+    final enlarged = MediaQuery.textScalerOf(context).scale(1) > 1.2;
     return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              title,
-              maxLines: MediaQuery.textScalerOf(context).scale(14) >= 20
-                  ? 3
-                  : 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium,
-            ),
-          ),
-          if (accountLabel != null &&
-              MediaQuery.textScalerOf(context).scale(14) < 20) ...[
-            const SizedBox(width: 6),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth * .36),
+      builder: (context, constraints) => SizedBox(
+        width: constraints.maxWidth.isFinite ? constraints.maxWidth : null,
+        child: Row(
+          children: [
+            Expanded(
               child: Text(
-                accountLabel!,
-                maxLines: 1,
+                title,
+                maxLines: enlarged ? 3 : 1,
+                softWrap: true,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(color: secondary),
+                style: theme.textTheme.titleMedium,
+              ),
+            ),
+            if (accountLabel != null && !enlarged) ...[
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth * .36,
+                ),
+                child: Text(
+                  accountLabel!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: secondary,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth * .43),
+              child: ConnectionStateLabel(
+                status,
+                online: !loading && errorCode == null,
+                singleLine: true,
               ),
             ),
           ],
-          const SizedBox(width: 8),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth * .43),
-            child: ConnectionStateLabel(
-              status,
-              online: !loading && errorCode == null,
-              singleLine: true,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

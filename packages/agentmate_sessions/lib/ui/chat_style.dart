@@ -23,7 +23,7 @@ class ConversationTitle extends StatelessWidget {
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w700,
           ),
-          maxLines: MediaQuery.textScalerOf(context).scale(14) >= 20 ? 4 : 2,
+          maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.2 ? 4 : 2,
           overflow: TextOverflow.ellipsis,
         ),
         Text(
@@ -31,7 +31,7 @@ class ConversationTitle extends StatelessWidget {
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
-          maxLines: MediaQuery.textScalerOf(context).scale(14) >= 20 ? 2 : 1,
+          maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.2 ? 2 : 1,
           overflow: TextOverflow.ellipsis,
         ),
       ],
