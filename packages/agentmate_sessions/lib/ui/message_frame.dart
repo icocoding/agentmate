@@ -10,6 +10,7 @@ class MessageFrame extends StatelessWidget {
     required this.children,
     this.grouped = false,
     this.timestamp,
+    this.onLongPress,
   });
 
   final bool own;
@@ -17,6 +18,7 @@ class MessageFrame extends StatelessWidget {
   final List<Widget> children;
   final bool grouped;
   final DateTime? timestamp;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -72,9 +74,11 @@ class MessageFrame extends StatelessWidget {
             alignment: AlignmentDirectional.centerEnd,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onLongPress: readText == null
-                  ? null
-                  : () => MessageActions.show(context, readText),
+              onLongPress:
+                  onLongPress ??
+                  (readText == null
+                      ? null
+                      : () => MessageActions.show(context, readText)),
               child: Container(
                 constraints: BoxConstraints(
                   maxWidth: (constraints.maxWidth * .83)

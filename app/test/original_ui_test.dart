@@ -344,6 +344,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('Steer'), findsNothing);
+      await tester.longPress(find.text('Original queued message'));
+      await tester.pumpAndSettle();
       final move = find.text('Steer');
       expect(move, findsOneWidget);
       await tester.ensureVisible(move);

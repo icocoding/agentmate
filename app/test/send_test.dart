@@ -256,20 +256,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Also check this'), findsOneWidget);
     expect(find.text('已进入 Codex 队列'), findsOneWidget);
+    expect(find.text('引导'), findsNothing);
+    expect(find.text('编辑'), findsNothing);
+    expect(find.text('撤回'), findsNothing);
+
+    await tester.longPress(find.text('Also check this'));
+    await tester.pumpAndSettle();
     expect(find.text('引导'), findsOneWidget);
     expect(find.text('编辑'), findsOneWidget);
     expect(find.text('撤回'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('引导')).dy,
-      greaterThan(tester.getTopLeft(find.text('Also check this')).dy),
-    );
-    expect(
-      tester.getTopLeft(find.text('引导')).dy,
-      lessThan(tester.getTopLeft(find.byType(TextField)).dy),
-    );
 
     await tester.tap(find.text('编辑'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('保存编辑'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Also check the logs');
     await tester.pump();
@@ -279,6 +277,8 @@ void main() {
     expect(find.text('Also check this'), findsNothing);
     expect(find.text('已进入 Codex 队列'), findsOneWidget);
 
+    await tester.longPress(find.text('Also check the logs'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('撤回'));
     await tester.pumpAndSettle();
     expect(find.text('Also check the logs'), findsNothing);
@@ -287,6 +287,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Also check this');
     await tester.pump();
     await tester.tap(find.byTooltip('发送追加消息'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Also check this'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('引导'));
     await tester.pumpAndSettle();

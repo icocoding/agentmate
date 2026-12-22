@@ -2438,14 +2438,12 @@ class _ConversationState extends State<Conversation> {
       body: item.text,
       files: item.files,
       status: context.agmaText('已进入 Codex 队列', 'Added to the Codex queue'),
-      actions: ui.ConversationQueueActions(
-        editable: item.canEdit,
-        edit: available ? () => startEdit(item) : null,
-        withdraw: available ? () => changeQueue(item, 'withdraw') : null,
-        steer: available && (item.desktopTurn != null || canSteer)
-            ? () => steerQueued(item)
-            : null,
-      ),
+      editable: item.canEdit,
+      edit: available ? () => startEdit(item) : null,
+      withdraw: available ? () => changeQueue(item, 'withdraw') : null,
+      steer: available && (item.desktopTurn != null || canSteer)
+          ? () => steerQueued(item)
+          : null,
     );
   }
 

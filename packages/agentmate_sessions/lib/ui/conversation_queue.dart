@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'language.dart';
+import 'message_body.dart';
 import 'message_frame.dart';
 
 class ConversationSendModes extends StatelessWidget {
@@ -55,66 +56,62 @@ class ConversationSendModes extends StatelessWidget {
   );
 }
 
-class ConversationQueueActions extends StatelessWidget {
-  const ConversationQueueActions({
-    super.key,
-    required this.editable,
-    this.edit,
-    this.withdraw,
-    this.steer,
-  });
-
-  final bool editable;
-  final VoidCallback? edit, withdraw, steer;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 3,
-    children: [
-      if (editable)
-        TextButton(
-          onPressed: edit,
-          child: Text(context.agmaText('编辑', 'Edit')),
-        ),
-      TextButton(
-        onPressed: withdraw,
-        child: Text(context.agmaText('撤回', 'Withdraw')),
-      ),
-      if (steer != null)
-        TextButton(
-          onPressed: steer,
-          child: Text(context.agmaText('引导', 'Steer')),
-        ),
-    ],
-  );
-}
-
 class OutgoingConversationMessage extends StatelessWidget {
   const OutgoingConversationMessage({
     super.key,
     required this.body,
     required this.files,
     required this.status,
-    this.actions,
+    this.editable = false,
+    this.edit,
+    this.withdraw,
+    this.steer,
   });
 
   final String body, status;
   final List<String> files;
-  final Widget? actions;
+  final bool editable;
+  final VoidCallback? edit, withdraw, steer;
 
   @override
-  Widget build(BuildContext context) => MessageFrame(
-    own: true,
-    grouped: false,
-    readText: body.isEmpty ? null : () async => body,
-    children: [
-      if (body.isNotEmpty) Text(body),
-      if (files.isNotEmpty) Text(files.join('、')),
-      Semantics(
-        liveRegion: true,
-        child: Text(status, style: Theme.of(context).textTheme.labelSmall),
+  Widget build(BuildContext context) {
+    final readText = body.isEmpty ? null : () async => body;
+    return MessageFrame(
+      own: true,
+      grouped: false,
+      readText: readText,
+      onLongPress: () => MessageActions.show(
+        context,
+        readText,
+        actions: [
+          if (steer != null)
+            MessageMenuAction(
+              icon: Icons.subdirectory_arrow_right,
+              label: context.agmaText('引导', 'Steer'),
+              onSelected: steer!,
+            ),
+          if (editable && edit != null)
+            MessageMenuAction(
+              icon: Icons.edit_outlined,
+              label: context.agmaText('编辑', 'Edit'),
+              onSelected: edit!,
+            ),
+          if (withdraw != null)
+            MessageMenuAction(
+              icon: Icons.undo_rounded,
+              label: context.agmaText('撤回', 'Withdraw'),
+              onSelected: withdraw!,
+            ),
+        ],
       ),
-      ?actions,
-    ],
-  );
+      children: [
+        if (body.isNotEmpty) Text(body),
+        if (files.isNotEmpty) Text(files.join('、')),
+        Semantics(
+          liveRegion: true,
+          child: Text(status, style: Theme.of(context).textTheme.labelSmall),
+        ),
+      ],
+    );
+  }
 }

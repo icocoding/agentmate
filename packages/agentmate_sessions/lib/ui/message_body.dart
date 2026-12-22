@@ -174,6 +174,18 @@ class MessageBody extends StatelessWidget {
   }
 }
 
+class MessageMenuAction {
+  const MessageMenuAction({
+    required this.icon,
+    required this.label,
+    required this.onSelected,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onSelected;
+}
+
 class MessageActions extends StatelessWidget {
   const MessageActions({
     super.key,
@@ -186,9 +198,10 @@ class MessageActions extends StatelessWidget {
 
   static Future<void> show(
     BuildContext context,
-    Future<String> Function() readText,
-  ) async {
-    final copy = await showModalBottomSheet<bool>(
+    Future<String> Function()? readText, {
+    List<MessageMenuAction> actions = const [],
+  }) async {
+    final choice = await showModalBottomSheet<Object>(
       context: context,
       showDragHandle: true,
       builder: (context) => SafeArea(
@@ -196,22 +209,35 @@ class MessageActions extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.content_copy_outlined),
-              title: Text(context.agmaText('复制整条消息', 'Copy entire message')),
-              onTap: () => Navigator.pop(context, true),
-            ),
-            ListTile(
-              leading: const Icon(Icons.text_fields_rounded),
-              title: Text(context.agmaText('选择文字', 'Select text')),
-              onTap: () => Navigator.pop(context, false),
-            ),
+            for (final action in actions)
+              ListTile(
+                leading: Icon(action.icon),
+                title: Text(action.label),
+                onTap: () => Navigator.pop(context, action),
+              ),
+            if (readText != null) ...[
+              ListTile(
+                leading: const Icon(Icons.content_copy_outlined),
+                title: Text(context.agmaText('复制整条消息', 'Copy entire message')),
+                onTap: () => Navigator.pop(context, true),
+              ),
+              ListTile(
+                leading: const Icon(Icons.text_fields_rounded),
+                title: Text(context.agmaText('选择文字', 'Select text')),
+                onTap: () => Navigator.pop(context, false),
+              ),
+            ],
           ],
         ),
       ),
     );
-    if (context.mounted && copy != null) {
-      await _perform(context, copy, readText);
+    if (!context.mounted || choice == null) return;
+    if (choice is MessageMenuAction) {
+      choice.onSelected();
+      return;
+    }
+    if (readText != null && choice is bool) {
+      await _perform(context, choice, readText);
     }
   }
 
