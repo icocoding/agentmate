@@ -332,6 +332,9 @@ func (e *Engine) read(ctx context.Context, device string, grants *map[string]Gra
 	}
 	slices.Reverse(rows)
 	response["items"] = rows
+	if p.Older == "" {
+		codex.MarkRead(ctx, e.host.Call, t.ID)
+	}
 	return success(response)
 }
 

@@ -2,6 +2,7 @@ package codex
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 )
@@ -37,7 +38,33 @@ type ThreadPage struct {
 	Next       string   `json:"nextCursor"`
 	ReadStates map[string]struct {
 		FirstUnread *struct{} `json:"firstUnread"`
+		Revision    string    `json:"revision"`
 	} `json:"readStates"`
+}
+
+// MarkRead clears the Codex unread marker after the phone opens the conversation.
+// A missing read state, or a thread that is already read, is left unchanged.
+func MarkRead(ctx context.Context, call Call, id string) {
+	for attempt := 0; attempt < 2; attempt++ {
+		var page ThreadPage
+		if err := call(ctx, "thread/list", map[string]any{
+			"includedThreadIds": []string{id}, "limit": 1,
+		}, &page); err != nil {
+			return
+		}
+		state := page.ReadStates[id]
+		if state.FirstUnread == nil || state.Revision == "" {
+			return
+		}
+		var updated json.RawMessage
+		err := call(ctx, "thread/readState/update", map[string]any{
+			"threadId": id, "expectedRevision": state.Revision,
+			"operation": map[string]string{"type": "read"},
+		}, &updated)
+		if err == nil {
+			return
+		}
+	}
 }
 
 func (p ThreadPage) WithReadState() []Thread {
