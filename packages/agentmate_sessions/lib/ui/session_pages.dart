@@ -152,7 +152,7 @@ class ProjectDirectoryPage extends StatelessWidget {
                 16,
                 4,
                 16,
-                footer == null ? 24 : 108,
+                footer == null ? 24 : 124,
               ),
               children: rows,
             ),
