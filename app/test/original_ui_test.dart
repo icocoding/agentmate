@@ -476,7 +476,17 @@ void main() {
       final settings = create.settings! as ConversationSettingsRow;
       expect(settings.attachment, isNull);
       expect(
-        create.actions.whereType<FilledButton>().single.onPressed,
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '创建并发送'))
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(find.byType(TextField), 'Start this conversation');
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '创建并发送'))
+            .onPressed,
         isNotNull,
       );
     },

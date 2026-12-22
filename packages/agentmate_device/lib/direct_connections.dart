@@ -1721,8 +1721,19 @@ class _ConversationState extends State<Conversation> {
         };
       });
       await load();
-      unawaited(refreshQueue());
-      if (receipt.accepted && mounted) latest();
+      await refreshQueue();
+      if (receipt.accepted && mounted) {
+        latest();
+        if (failure == null &&
+            const {
+              'submitted',
+              'queued',
+              'steered',
+              'has_reply',
+            }.contains(receipt.state)) {
+          setState(() => notice = null);
+        }
+      }
     } catch (error) {
       if (mounted) setState(() => failure = error);
     } finally {
@@ -1763,7 +1774,7 @@ class _ConversationState extends State<Conversation> {
             ),
           ),
         ),
-      if (pending case final action?) ...[
+      if (pending case final action? when !sending) ...[
         ExpansionTile(
           title: Text(context.agmaText('详情', 'Details')),
           children: [
@@ -2072,6 +2083,9 @@ class _ConversationState extends State<Conversation> {
       if (value.text.trim().isEmpty && attachments.isEmpty) {
         return const SizedBox.shrink();
       }
+      if (!requiresMode && !isSteering) {
+        return const SizedBox.shrink();
+      }
       if (isSteering && (!canSteer || activeTurn != draftSteerTurn)) {
         return Row(
           children: [
@@ -2301,7 +2315,7 @@ class _ConversationState extends State<Conversation> {
       ),
       if (widget.project.isDsh) const ui.HarnessNewConversationNotice(),
     ],
-    settings: pending == null
+    settings: pending == null || sending
         ? ui.ConversationSettingsRow(
             creating: true,
             harness: widget.project.isDsh,
@@ -2314,20 +2328,29 @@ class _ConversationState extends State<Conversation> {
     attachmentChips: attachments.isEmpty ? null : attachmentChips(),
     feedback: [banners(showRecovery: false)],
     actions: [
-      if (pending != null)
-        FilledButton(
-          onPressed: sending ? null : () => send(recover: true),
-          child: Text(context.agmaText('查询原请求状态', 'Check original request')),
-        )
-      else
-        FilledButton(
-          onPressed: sending || !canWrite ? null : send,
-          child: Text(
-            sending
-                ? context.agmaText('正在提交…', 'Submitting…')
-                : context.agmaText('创建并发送', 'Create and send'),
-          ),
-        ),
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: input,
+        builder: (context, value, _) {
+          final hasDraft =
+              value.text.trim().isNotEmpty || attachments.isNotEmpty;
+          if (pending != null && !sending) {
+            return FilledButton(
+              onPressed: () => send(recover: true),
+              child: Text(
+                context.agmaText('查询原请求状态', 'Check original request'),
+              ),
+            );
+          }
+          return FilledButton(
+            onPressed: sending || !canWrite || !hasDraft ? null : send,
+            child: Text(
+              sending
+                  ? context.agmaText('正在提交…', 'Submitting…')
+                  : context.agmaText('创建并发送', 'Create and send'),
+            ),
+          );
+        },
+      ),
     ],
   );
 
