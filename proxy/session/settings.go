@@ -76,6 +76,8 @@ func (e *Engine) settings(ctx context.Context, grants *map[string]Grant, method 
 	effort := ""
 	if option.ID == current.Model && supportsEffort(*option, current.ReasoningEffort) {
 		effort = current.ReasoningEffort
+	} else if supportsEffort(*option, option.DefaultEffort) {
+		effort = option.DefaultEffort
 	}
 	return success(map[string]any{"current": effort, "options": option.Efforts})
 }

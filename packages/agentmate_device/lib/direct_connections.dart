@@ -2746,10 +2746,6 @@ class _ConversationState extends State<Conversation> {
         banners(),
         if (canWrite || pending != null || input.text.isNotEmpty) ...[
           if (editing == null && attachments.isNotEmpty) attachmentChips(),
-          if ((!widget.project.isDsh || supportsQueue || isSteering) &&
-              editing == null &&
-              pending == null)
-            sendModes(),
           ui.ConversationComposer(
             controller: input,
             focusNode: composerFocus,
@@ -2794,15 +2790,9 @@ class _ConversationState extends State<Conversation> {
                         : send,
                   );
                   final blocked = hasDraft && !readyToSend && !sending;
-                  final controls = canStop && !sending
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ui.StopConversationButton(
-                              onPressed: stopEnabled ? stopTurn : null,
-                            ),
-                            if (hasDraft) sendButton,
-                          ],
+                  final controls = canStop && !sending && !hasDraft
+                      ? ui.StopConversationButton(
+                          onPressed: stopEnabled ? stopTurn : null,
                         )
                       : sendButton;
                   if (!blocked) return controls;
@@ -2826,6 +2816,10 @@ class _ConversationState extends State<Conversation> {
               ),
             ),
           ),
+          if ((!widget.project.isDsh || supportsQueue || isSteering) &&
+              editing == null &&
+              pending == null)
+            sendModes(),
           if (MediaQuery.viewInsetsOf(context).bottom == 0)
             ui.TimelineHistoryStats(all),
         ] else

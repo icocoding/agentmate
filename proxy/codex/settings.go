@@ -9,10 +9,11 @@ import (
 )
 
 type ModelOption struct {
-	ID      string         `json:"id"`
-	Name    string         `json:"name"`
-	Default bool           `json:"default,omitempty"`
-	Efforts []EffortOption `json:"-"`
+	ID            string         `json:"id"`
+	Name          string         `json:"name"`
+	Default       bool           `json:"default,omitempty"`
+	DefaultEffort string         `json:"-"`
+	Efforts       []EffortOption `json:"-"`
 }
 
 type EffortOption struct {
@@ -39,9 +40,9 @@ func ListModels(ctx context.Context, call Call, provider string) ([]ModelOption,
 	for page := 0; page < 8; page++ {
 		var reply struct {
 			Data []struct {
-				Model, DisplayName        string
-				Hidden, IsDefault         bool
-				SupportedReasoningEfforts []struct{ ReasoningEffort string }
+				Model, DisplayName, DefaultReasoningEffort string
+				Hidden, IsDefault                          bool
+				SupportedReasoningEfforts                  []struct{ ReasoningEffort string }
 			}
 			Next string `json:"nextCursor"`
 		}
@@ -58,7 +59,7 @@ func ListModels(ctx context.Context, call Call, provider string) ([]ModelOption,
 			if name == "" || len(name) > 192 {
 				name = id
 			}
-			option := ModelOption{ID: id, Name: name, Default: item.IsDefault, Efforts: []EffortOption{}}
+			option := ModelOption{ID: id, Name: name, Default: item.IsDefault, DefaultEffort: ModelID(item.DefaultReasoningEffort), Efforts: []EffortOption{}}
 			for _, effort := range item.SupportedReasoningEfforts {
 				level := ModelID(effort.ReasoningEffort)
 				if level != "" && !slices.ContainsFunc(option.Efforts, func(e EffortOption) bool { return e.ID == level }) {

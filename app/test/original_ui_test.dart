@@ -68,6 +68,9 @@ class UsageHistoryTransport extends LanTransport {
     Json parameters, {
     String? requestID,
   }) async {
+    if (method == 'reasoning.list') {
+      return {'current': 'high', 'options': []};
+    }
     expect(method, 'threads.read_progress');
     expect(parameters['thread_id'], 'native-thread');
     return {
@@ -104,6 +107,9 @@ class CLIFileTransport extends LanTransport {
   }) async {
     if (method == 'messages.queue') {
       return {'items': [], 'supports_queue': false};
+    }
+    if (method == 'reasoning.list') {
+      return {'current': 'high', 'options': []};
     }
     if (method == 'images.preview') {
       expect(parameters, {
@@ -233,6 +239,9 @@ class DesktopQueueTransport extends LanTransport {
         },
         'items': [],
       };
+    }
+    if (method == 'reasoning.list') {
+      return {'current': 'medium', 'options': []};
     }
     expect(method, 'messages.queue');
     if (parameters['decision'] == null) {

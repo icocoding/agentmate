@@ -24,14 +24,11 @@ class ConversationSettingsRow extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.center,
     children: [
       Expanded(
-        child: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 2,
-          runSpacing: 2,
+        child: Row(
           children: [
             ?attachment,
-            ?permission,
-            ?model,
+            if (permission != null) Flexible(child: permission!),
+            if (model != null) Flexible(child: model!),
             ?reasoning,
             ?status,
           ],

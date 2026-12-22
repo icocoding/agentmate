@@ -77,6 +77,7 @@ class SendTransport extends LanTransport {
           'title': 'Send conversation',
           'can_send': true,
           'status': activeTurn == null ? 'idle' : 'running',
+          'reasoning_effort': 'high',
         },
         'items': history,
       };
@@ -87,6 +88,14 @@ class SendTransport extends LanTransport {
         'supports_queue': true,
         'active_turn': activeTurn,
         'can_stop': activeTurn != null,
+      };
+    }
+    if (method == 'reasoning.list') {
+      return {
+        'current': 'high',
+        'options': [
+          {'id': 'high', 'name': 'High'},
+        ],
       };
     }
     throw SessionFailure('METHOD_NOT_SUPPORTED');
@@ -182,10 +191,20 @@ void main() {
       thread: const SessionThread('native-thread', 'Send conversation', true),
     );
 
+    expect(find.byTooltip('停止执行'), findsOneWidget);
+    expect(find.text('档位'), findsNothing);
+    expect(find.text('高'), findsOneWidget);
+
     await tester.enterText(find.byType(TextField), 'Also check this');
     await tester.pump();
+    expect(find.byTooltip('停止执行'), findsNothing);
+    expect(find.byTooltip('发送追加消息'), findsOneWidget);
     expect(find.text('引导当前执行'), findsOneWidget);
     expect(find.text('排队到下一轮'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('排队到下一轮')).dy,
+      greaterThan(tester.getBottomLeft(find.byType(TextField)).dy),
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

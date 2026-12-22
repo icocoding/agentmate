@@ -5,7 +5,7 @@ import 'language.dart';
 
 String _effortLabel(BuildContext context, String id, [String? fallback]) =>
     switch (id) {
-      'off' || 'none' => (context.agmaUsesChinese ? '关闭' : 'Off'),
+      'off' || 'none' => (context.agmaUsesChinese ? '关' : 'Off'),
       'minimal' => (context.agmaUsesChinese ? '最低' : 'Minimal'),
       'low' => (context.agmaUsesChinese ? '低' : 'Low'),
       'medium' => (context.agmaUsesChinese ? '中' : 'Medium'),
@@ -18,7 +18,7 @@ String _effortLabel(BuildContext context, String id, [String? fallback]) =>
       _ => fallback ?? id,
     };
 
-class ReasoningPicker extends StatelessWidget {
+class ReasoningPicker extends StatefulWidget {
   const ReasoningPicker({
     super.key,
     this.current,
@@ -34,60 +34,89 @@ class ReasoningPicker extends StatelessWidget {
   final Future<Json> Function() load;
   final ValueChanged<String?>? onChanged;
 
+  @override
+  State<ReasoningPicker> createState() => _ReasoningPickerState();
+}
+
+class _ReasoningPickerState extends State<ReasoningPicker> {
+  String? loadedCurrent;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrent();
+  }
+
+  @override
+  void didUpdateWidget(covariant ReasoningPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.current != widget.current) _loadCurrent();
+  }
+
+  Future<void> _loadCurrent() async {
+    try {
+      final data = await widget.load();
+      if (!mounted) return;
+      setState(() => loadedCurrent = optionalField(data, 'current'));
+    } catch (_) {
+      // The button keeps the last known effort when the catalog is unavailable.
+    }
+  }
+
   Future<void> _open(BuildContext context) async {
     final choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (_) => _ReasoningSheet(load: load, selected: selected),
+      builder: (_) =>
+          _ReasoningSheet(load: widget.load, selected: widget.selected),
     );
     if (context.mounted && choice != null) {
-      onChanged?.call(choice.isEmpty ? null : choice);
+      widget.onChanged?.call(choice.isEmpty ? null : choice);
     }
+  }
+
+  String _buttonLabel(BuildContext context, String? effort) {
+    if (effort == null || effort == 'off' || effort == 'none') {
+      return context.agmaText('关', 'Off');
+    }
+    return _effortLabel(context, effort);
   }
 
   @override
   Widget build(BuildContext context) {
-    final effort = selected ?? current;
+    final effort = widget.selected ?? widget.current ?? loadedCurrent;
     final colors = Theme.of(context).colorScheme;
-    final color = selected == null ? colors.onSurfaceVariant : colors.primary;
-    if (iconOnly) {
+    final color = widget.selected == null
+        ? colors.onSurfaceVariant
+        : colors.primary;
+    if (widget.iconOnly) {
       return Semantics(
-        value: effort == null ? null : _effortLabel(context, effort),
+        value: _buttonLabel(context, effort),
         child: IconButton(
           tooltip: context.agmaText('选择推理强度', 'Select reasoning effort'),
           color: color,
-          onPressed: onChanged == null ? null : () => _open(context),
+          onPressed: widget.onChanged == null ? null : () => _open(context),
           icon: const Icon(Icons.tune_rounded, size: 19),
         ),
       );
     }
     return Tooltip(
       message: context.agmaText('选择推理强度', 'Select reasoning effort'),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 118),
-        child: TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: color,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            visualDensity: VisualDensity.compact,
-          ),
-          onPressed: onChanged == null ? null : () => _open(context),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  effort == null
-                      ? context.agmaText('档位', 'Level')
-                      : _effortLabel(context, effort),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const Icon(Icons.expand_more_rounded, size: 18),
-            ],
-          ),
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: color,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          visualDensity: VisualDensity.compact,
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        onPressed: widget.onChanged == null ? null : () => _open(context),
+        child: Text(
+          _buttonLabel(context, effort),
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
     );
