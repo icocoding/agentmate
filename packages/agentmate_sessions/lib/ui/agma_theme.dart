@@ -93,6 +93,8 @@ ThemeData agmaTheme(Brightness brightness) {
         minimumSize: const Size(0, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
         textStyle: type.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+        disabledBackgroundColor: colors.surfaceContainerHigh,
+        disabledForegroundColor: colors.onSurfaceVariant,
       ),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(

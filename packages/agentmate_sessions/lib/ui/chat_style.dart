@@ -23,7 +23,7 @@ class ConversationTitle extends StatelessWidget {
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w700,
           ),
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
         Text(
@@ -31,7 +31,7 @@ class ConversationTitle extends StatelessWidget {
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
-          maxLines: 1,
+          maxLines: MediaQuery.textScalerOf(context).scale(14) >= 20 ? 2 : 1,
           overflow: TextOverflow.ellipsis,
         ),
       ],
@@ -98,7 +98,7 @@ class ComposerInput extends StatelessWidget {
         textInputAction: action,
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(
-          hintText: hint,
+          labelText: hint,
           counterText: '',
           isDense: true,
           filled: false,

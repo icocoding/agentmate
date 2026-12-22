@@ -62,10 +62,19 @@ class ThreadStatus extends StatelessWidget {
         if (unread && !stale)
           Tooltip(
             message: context.agmaText('有未读消息', 'Unread messages'),
-            child: Icon(
-              Icons.circle,
-              color: Theme.of(context).colorScheme.error,
-              size: 10,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.circle, color: colors.error, size: 10),
+                const SizedBox(width: 4),
+                Text(
+                  context.agmaText('未读', 'Unread'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.error,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
           )
         else
@@ -86,7 +95,7 @@ class ThreadStatus extends StatelessWidget {
         Flexible(
           child: Text(
             label,
-            maxLines: 1,
+            maxLines: MediaQuery.textScalerOf(context).scale(14) >= 20 ? 2 : 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               color: color,

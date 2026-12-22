@@ -152,7 +152,12 @@ class ProjectDirectoryPage extends StatelessWidget {
                 16,
                 4,
                 16,
-                footer == null ? 24 : 124,
+                footer == null
+                    ? 24
+                    : 124 *
+                          MediaQuery.textScalerOf(context)
+                              .scale(1)
+                              .clamp(1.0, 1.8),
               ),
               children: rows,
             ),

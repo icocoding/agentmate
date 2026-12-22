@@ -72,8 +72,11 @@ class ModelPicker extends StatelessWidget {
             foregroundColor: selected != null && !steering
                 ? Theme.of(context).colorScheme.primary
                 : Theme.of(context).colorScheme.onSurfaceVariant,
-            visualDensity: VisualDensity.compact,
-            padding: compact ? const EdgeInsets.symmetric(horizontal: 4) : null,
+            minimumSize: const Size(44, 44),
+            padding: compact
+                ? const EdgeInsets.symmetric(horizontal: 6)
+                : const EdgeInsets.symmetric(horizontal: 8),
+            tapTargetSize: MaterialTapTargetSize.padded,
           ),
           onPressed: steering || onChanged == null
               ? null
@@ -88,7 +91,9 @@ class ModelPicker extends StatelessWidget {
               Flexible(
                 child: Text(
                   title,
-                  maxLines: 1,
+                  maxLines: MediaQuery.textScalerOf(context).scale(14) >= 20
+                      ? 2
+                      : 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

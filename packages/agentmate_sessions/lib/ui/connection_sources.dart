@@ -139,7 +139,10 @@ class _RemoteConnectionsState extends State<RemoteConnections> {
                           context.agmaText('可用', 'Available'),
                           ?local?.account,
                         ].join(' · '),
-                        'unavailable' => context.agmaText('未就绪', 'Not ready'),
+                        'unavailable' => context.agmaText(
+                          '未就绪。请在电脑上打开 Codex，然后下拉刷新。',
+                          'Not ready. Open Codex on the computer, then pull to refresh.',
+                        ),
                         _ => context.agmaText(
                           '项目与会话',
                           'Projects and conversations',

@@ -267,9 +267,12 @@ void main() {
         matching: find.text('gpt-6-luna'),
       ),
     );
+    expect(modelButton.height, greaterThanOrEqualTo(44));
+    expect(reasoning.width, greaterThanOrEqualTo(44));
+    expect(reasoning.height, greaterThanOrEqualTo(44));
     expect(modelButton.right, closeTo(reasoning.left, 1));
     expect(stop.left - reasoning.right, lessThan(8));
-    expect(modelName.size.width, greaterThan(100));
+    expect(modelName.size.width, greaterThan(72));
 
     await tester.enterText(find.byType(TextField), 'Also check this');
     await tester.pump();

@@ -5,6 +5,26 @@ import 'package:flutter/material.dart';
 import 'language.dart';
 import 'thread_watch.dart' show watchConversationLabel;
 
+class ConversationLoading extends StatelessWidget {
+  const ConversationLoading({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    label: label,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const CircularProgressIndicator(),
+        const SizedBox(height: 12),
+        Text(label, style: Theme.of(context).textTheme.bodyMedium),
+      ],
+    ),
+  );
+}
+
 class ConversationPage extends StatelessWidget {
   const ConversationPage({
     super.key,
@@ -21,7 +41,7 @@ class ConversationPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      toolbarHeight: 60,
+      toolbarHeight: MediaQuery.textScalerOf(context).scale(14) >= 20 ? 96 : 76,
       automaticallyImplyLeading: true,
       scrolledUnderElevation: 0,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -288,7 +308,7 @@ class ConversationHistoryStats extends StatelessWidget {
         (context.agmaUsesChinese
             ? '已载入  ${parts.join("  ·  ")}'
             : 'Loaded  ${parts.join("  ·  ")}'),
-        maxLines: 1,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,

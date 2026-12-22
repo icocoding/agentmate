@@ -20,23 +20,41 @@ class ConversationSettingsRow extends StatelessWidget {
   final Widget? attachment, permission, model, reasoning, status, action;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: [
-      Expanded(
-        child: Row(
-          children: [
-            ?attachment,
-            ?permission,
-            if (model != null) Expanded(child: model!),
-            ?reasoning,
-            ?status,
-          ],
+  Widget build(BuildContext context) {
+    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 20;
+    if (largeText) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [?attachment, ?permission, const Spacer(), ?action]),
+          Row(
+            children: [
+              if (model != null) Expanded(child: model!),
+              ?reasoning,
+              ?status,
+            ],
+          ),
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              ?attachment,
+              ?permission,
+              if (model != null) Expanded(child: model!),
+              ?reasoning,
+              ?status,
+            ],
+          ),
         ),
-      ),
-      ?action,
-    ],
-  );
+        ?action,
+      ],
+    );
+  }
 }
 
 class ConversationComposer extends StatelessWidget {

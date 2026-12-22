@@ -2562,8 +2562,8 @@ class _ConversationState extends State<Conversation> {
     final history = ordered.isEmpty && footerCount == 0 && older == null
         ? Center(
             child: reading
-                ? CircularProgressIndicator(
-                    semanticsLabel: context.agmaText('正在读取…', 'Loading…'),
+                ? ui.ConversationLoading(
+                    label: context.agmaText('正在载入会话', 'Loading conversation'),
                   )
                 : ui.EmptyStateNotice(
                     icon: Icons.chat_bubble_outline_rounded,

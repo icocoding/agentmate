@@ -101,7 +101,9 @@ class ProjectTitle extends StatelessWidget {
           Flexible(
             child: Text(
               title,
-              maxLines: 1,
+              maxLines: MediaQuery.textScalerOf(context).scale(14) >= 20
+                  ? 2
+                  : 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium,
             ),
@@ -289,14 +291,49 @@ class ThreadTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tile = ListTile(
-      leading: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
-      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: trailing,
-      onTap: onTap,
+    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 20;
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(Icons.chat_bubble_outline_rounded, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: largeText ? 4 : 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      maxLines: largeText ? 3 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    trailing,
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-    return Card(child: tile);
   }
 }
 
@@ -361,7 +398,7 @@ class ConnectionGroup extends StatelessWidget {
               header: true,
               child: Text(
                 label,
-                maxLines: 2,
+                maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium,
               ),

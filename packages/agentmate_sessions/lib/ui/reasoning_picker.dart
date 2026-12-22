@@ -106,10 +106,9 @@ class _ReasoningPickerState extends State<ReasoningPicker> {
       child: TextButton(
         style: TextButton.styleFrom(
           foregroundColor: color,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          visualDensity: VisualDensity.compact,
-          minimumSize: Size.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          minimumSize: const Size(44, 44),
+          tapTargetSize: MaterialTapTargetSize.padded,
         ),
         onPressed: widget.onChanged == null ? null : () => _open(context),
         child: Text(
