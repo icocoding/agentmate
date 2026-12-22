@@ -42,7 +42,7 @@ class ConversationPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       toolbarHeight: MediaQuery.textScalerOf(context).scale(14) >= 20
-          ? 156
+          ? 208
           : 76,
       automaticallyImplyLeading: true,
       scrolledUnderElevation: 0,
