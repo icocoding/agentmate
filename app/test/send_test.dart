@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:agentmate_device/agentmate_device.dart';
 import 'package:agma_community/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agentmate_sessions/agentmate_sessions.dart';
@@ -103,6 +104,7 @@ class SendTransport extends LanTransport {
           'title': 'Send conversation',
           'can_send': true,
           'status': activeTurn == null ? 'idle' : 'running',
+          'model': 'gpt-6-luna',
           'reasoning_effort': 'high',
         },
         'items': history,
@@ -234,6 +236,10 @@ void main() {
   testWidgets('a waiting message shows steer, edit, and withdraw', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final transport = SendTransport()..activeTurn = 'turn-1';
     await pumpConversation(
       tester,
@@ -244,6 +250,19 @@ void main() {
     expect(find.byTooltip('停止执行'), findsOneWidget);
     expect(find.text('档位'), findsNothing);
     expect(find.text('高'), findsOneWidget);
+    expect(find.text('gpt-6-luna'), findsWidgets);
+    final modelButton = tester.getRect(find.byTooltip('选择会话模型'));
+    final reasoning = tester.getRect(find.byTooltip('选择推理强度'));
+    final stop = tester.getRect(find.byTooltip('停止执行'));
+    final modelName = tester.renderObject<RenderParagraph>(
+      find.descendant(
+        of: find.byTooltip('选择会话模型'),
+        matching: find.text('gpt-6-luna'),
+      ),
+    );
+    expect(modelButton.right, closeTo(reasoning.left, 1));
+    expect(stop.left - reasoning.right, lessThan(8));
+    expect(modelName.size.width, greaterThan(100));
 
     await tester.enterText(find.byType(TextField), 'Also check this');
     await tester.pump();

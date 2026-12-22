@@ -27,8 +27,8 @@ class ConversationSettingsRow extends StatelessWidget {
         child: Row(
           children: [
             ?attachment,
-            if (permission != null) Flexible(child: permission!),
-            if (model != null) Flexible(child: model!),
+            ?permission,
+            if (model != null) Expanded(child: model!),
             ?reasoning,
             ?status,
           ],
