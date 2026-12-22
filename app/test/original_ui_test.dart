@@ -344,7 +344,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final move = find.text('Move to steering');
+      final move = find.text('Steer');
       expect(move, findsOneWidget);
       await tester.ensureVisible(move);
       await tester.tap(move);
@@ -361,7 +361,7 @@ void main() {
       expect(transport.decisions, hasLength(2));
       expect(transport.decisions.last, transport.decisions.first);
       expect(store.conversions[key], isNull);
-      expect(find.text('Sent to the current turn'), findsOneWidget);
+      expect(find.text('Sent to the current turn'), findsNothing);
       expect(find.text('Unsent draft stays in the composer'), findsOneWidget);
     },
   );

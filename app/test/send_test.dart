@@ -35,6 +35,7 @@ class SendTransport extends LanTransport {
   Completer<void>? holdCreate;
   String sendState = 'queued';
   String? activeTurn;
+  final queued = <Json>[];
   final history = <Json>[
     {'id': 'user-1', 'role': 'user', 'text': 'First message'},
     {'id': 'assistant-1', 'role': 'assistant', 'text': 'pong'},
@@ -61,12 +62,37 @@ class SendTransport extends LanTransport {
       };
     }
     if (method == 'messages.send') {
+      if (activeTurn != null) {
+        queued.add({
+          'request_id': requestID,
+          'text': parameters['text'],
+          'can_edit': true,
+        });
+        return {
+          'request_id': requestID,
+          'state': 'queued',
+          'thread_id': parameters['thread_id'],
+        };
+      }
       history
         ..add({'id': 'user-2', 'role': 'user', 'text': parameters['text']})
         ..add({'id': 'assistant-2', 'role': 'assistant', 'text': 'ping'});
       return {
         'request_id': requestID,
         'state': sendState,
+        'thread_id': parameters['thread_id'],
+      };
+    }
+    if (method == 'messages.steer') {
+      queued.removeWhere((item) => item['text'] == parameters['text']);
+      history.add({
+        'id': 'steer-1',
+        'role': 'user',
+        'text': parameters['text'],
+      });
+      return {
+        'request_id': requestID,
+        'state': 'steered',
         'thread_id': parameters['thread_id'],
       };
     }
@@ -83,8 +109,30 @@ class SendTransport extends LanTransport {
       };
     }
     if (method == 'messages.queue') {
+      if (parameters['decision'] == 'withdraw') {
+        queued.removeWhere(
+          (item) => item['request_id'] == parameters['request_id'],
+        );
+        return {
+          'request_id': parameters['request_id'],
+          'state': 'withdrawn',
+          'thread_id': parameters['thread_id'],
+        };
+      }
+      if (parameters['decision'] == 'edit') {
+        for (final item in queued) {
+          if (item['request_id'] == parameters['request_id']) {
+            item['text'] = parameters['text'];
+          }
+        }
+        return {
+          'request_id': parameters['request_id'],
+          'state': 'edited',
+          'thread_id': parameters['thread_id'],
+        };
+      }
       return {
-        'items': <Json>[],
+        'items': queued,
         'supports_queue': true,
         'active_turn': activeTurn,
         'can_stop': activeTurn != null,
@@ -183,7 +231,9 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('an active turn shows steer and queue choices', (tester) async {
+  testWidgets('a waiting message shows steer, edit, and withdraw', (
+    tester,
+  ) async {
     final transport = SendTransport()..activeTurn = 'turn-1';
     await pumpConversation(
       tester,
@@ -199,12 +249,51 @@ void main() {
     await tester.pump();
     expect(find.byTooltip('停止执行'), findsNothing);
     expect(find.byTooltip('发送追加消息'), findsOneWidget);
-    expect(find.text('引导当前执行'), findsOneWidget);
-    expect(find.text('排队到下一轮'), findsOneWidget);
+    expect(find.text('引导当前执行'), findsNothing);
+    expect(find.text('排队到下一轮'), findsNothing);
+
+    await tester.tap(find.byTooltip('发送追加消息'));
+    await tester.pumpAndSettle();
+    expect(find.text('Also check this'), findsOneWidget);
+    expect(find.text('已进入 Codex 队列'), findsOneWidget);
+    expect(find.text('引导'), findsOneWidget);
+    expect(find.text('编辑'), findsOneWidget);
+    expect(find.text('撤回'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('排队到下一轮')).dy,
-      greaterThan(tester.getBottomLeft(find.byType(TextField)).dy),
+      tester.getTopLeft(find.text('引导')).dy,
+      greaterThan(tester.getTopLeft(find.text('Also check this')).dy),
     );
+    expect(
+      tester.getTopLeft(find.text('引导')).dy,
+      lessThan(tester.getTopLeft(find.byType(TextField)).dy),
+    );
+
+    await tester.tap(find.text('编辑'));
+    await tester.pump();
+    expect(find.text('保存编辑'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Also check the logs');
+    await tester.pump();
+    await tester.tap(find.text('保存编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('Also check the logs'), findsOneWidget);
+    expect(find.text('Also check this'), findsNothing);
+    expect(find.text('已进入 Codex 队列'), findsOneWidget);
+
+    await tester.tap(find.text('撤回'));
+    await tester.pumpAndSettle();
+    expect(find.text('Also check the logs'), findsNothing);
+    expect(find.text('已进入 Codex 队列'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'Also check this');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送追加消息'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('引导'));
+    await tester.pumpAndSettle();
+    expect(find.text('已引导当前执行'), findsNothing);
+    expect(find.text('已进入 Codex 队列'), findsNothing);
+    expect(find.text('Also check this'), findsOneWidget);
+    expect(transport.calls, contains('messages.steer'));
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -1596,7 +1596,7 @@ class _ConversationState extends State<Conversation> {
             permission: inheritSettings
                 ? null
                 : selectedDshPermission ?? selectedPermission?.name,
-            steerTurn: draftSteerTurn,
+            steerTurn: null,
             attachments: files.map((file) => file.id).toList(),
           );
     if (action == null ||
@@ -1977,11 +1977,7 @@ class _ConversationState extends State<Conversation> {
     final target = desktopTurn ?? activeTurn;
     final pendingChange =
         conversion ??
-        (item != null &&
-                item.canEdit &&
-                target != null &&
-                (desktopTurn != null ||
-                    (input.text.isEmpty && attachments.isEmpty))
+        (item != null && item.canEdit && target != null
             ? QueueConversion(
                 item.id,
                 item.text,
@@ -1997,6 +1993,26 @@ class _ConversationState extends State<Conversation> {
     });
     try {
       await store.save();
+      final pendingSteer = store.pending[key];
+      if (!pendingChange.desktop &&
+          pendingSteer != null &&
+          pendingSteer.steerTurn == pendingChange.turn) {
+        final steered = await pendingSteer.deliver(
+          widget.transport,
+          recover: true,
+        );
+        if (steered.threadID != thread?.id || steered.state != 'steered') {
+          throw const SessionFailure('BAD_RESPONSE');
+        }
+        store.pending.remove(key);
+        store.conversions.remove(key);
+        await store.save();
+        if (mounted) {
+          setState(() => notice = null);
+          unawaited(load(quiet: true));
+        }
+        return;
+      }
       final reply = await widget.transport.invoke('messages.queue', {
         ...scope,
         'request_id': pendingChange.id,
@@ -2017,30 +2033,40 @@ class _ConversationState extends State<Conversation> {
           rethrow;
         }
         if (mounted) {
-          setState(
-            () => notice = context.agmaText(
-              '已引导当前执行',
-              'Sent to the current turn',
-            ),
-          );
+          setState(() => notice = null);
           unawaited(load(quiet: true));
         }
         return;
       }
-      store.drafts[key] = pendingChange.text;
-      store.draftTurns[key] = pendingChange.turn;
+      final action = PendingText.begin(
+        widget.project.id,
+        thread?.id,
+        pendingChange.text,
+        steerTurn: pendingChange.turn,
+      );
+      store.pending[key] = action;
+      try {
+        await store.save();
+      } catch (_) {
+        store.pending.remove(key);
+        rethrow;
+      }
+      final steered = await action.deliver(widget.transport, recover: false);
+      if (steered.threadID != thread?.id || steered.state != 'steered') {
+        throw const SessionFailure('BAD_RESPONSE');
+      }
+      store.pending.remove(key);
       store.conversions.remove(key);
       try {
         await store.save();
-      } catch (error) {
+      } catch (_) {
+        store.pending[key] = action;
         store.conversions[key] = pendingChange;
         rethrow;
       }
       if (mounted) {
-        setState(() {
-          input.text = pendingChange.text;
-          input.selection = TextSelection.collapsed(offset: input.text.length);
-        });
+        setState(() => notice = null);
+        unawaited(load(quiet: true));
       }
     } on SessionFailure catch (error) {
       if (error.fromHost &&
@@ -2416,12 +2442,7 @@ class _ConversationState extends State<Conversation> {
         editable: item.canEdit,
         edit: available ? () => startEdit(item) : null,
         withdraw: available ? () => changeQueue(item, 'withdraw') : null,
-        steer:
-            available &&
-                (item.desktopTurn != null ||
-                    (activeTurn != null &&
-                        input.text.isEmpty &&
-                        attachments.isEmpty))
+        steer: available && (item.desktopTurn != null || canSteer)
             ? () => steerQueued(item)
             : null,
       ),
@@ -2816,10 +2837,6 @@ class _ConversationState extends State<Conversation> {
               ),
             ),
           ),
-          if ((!widget.project.isDsh || supportsQueue || isSteering) &&
-              editing == null &&
-              pending == null)
-            sendModes(),
           if (MediaQuery.viewInsetsOf(context).bottom == 0)
             ui.TimelineHistoryStats(all),
         ] else

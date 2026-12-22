@@ -80,10 +80,10 @@ class ConversationQueueActions extends StatelessWidget {
         onPressed: withdraw,
         child: Text(context.agmaText('撤回', 'Withdraw')),
       ),
-      if (editable)
+      if (steer != null)
         TextButton(
           onPressed: steer,
-          child: Text(context.agmaText('改为引导', 'Move to steering')),
+          child: Text(context.agmaText('引导', 'Steer')),
         ),
     ],
   );
