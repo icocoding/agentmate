@@ -56,6 +56,56 @@ class ThreadStatus extends StatelessWidget {
         colors.onSurfaceVariant,
       ),
     };
+    final statusIcon = Icon(
+      switch (status) {
+        _ when stale => Icons.sync_problem_outlined,
+        'running' => Icons.play_circle_fill_rounded,
+        'desktop' => Icons.desktop_mac_outlined,
+        'approval' => Icons.front_hand_rounded,
+        'input' => Icons.chat_bubble_outline_rounded,
+        'error' || 'failed' => Icons.error_outline,
+        _ => Icons.circle_outlined,
+      },
+      size: 13,
+      color: color,
+    );
+    if (status == 'desktop' && !stale) {
+      final message = unread
+          ? '$label · ${context.agmaText('有未读消息', 'Unread messages')}'
+          : label;
+      return Tooltip(
+        message: message,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: 20,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  statusIcon,
+                  if (unread)
+                    PositionedDirectional(
+                      top: 2,
+                      end: 1,
+                      child: Icon(Icons.circle, color: colors.error, size: 6),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 3),
+            Text(
+              context.agmaText('使用中', 'In use'),
+              maxLines: 1,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -78,19 +128,7 @@ class ThreadStatus extends StatelessWidget {
             ),
           )
         else
-          Icon(
-            switch (status) {
-              _ when stale => Icons.sync_problem_outlined,
-              'running' => Icons.play_circle_fill_rounded,
-              'desktop' => Icons.desktop_mac_outlined,
-              'approval' => Icons.front_hand_rounded,
-              'input' => Icons.chat_bubble_outline_rounded,
-              'error' || 'failed' => Icons.error_outline,
-              _ => Icons.circle_outlined,
-            },
-            size: 13,
-            color: color,
-          ),
+          statusIcon,
         const SizedBox(width: 5),
         Flexible(
           child: Text(

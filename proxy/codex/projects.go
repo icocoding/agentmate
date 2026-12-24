@@ -24,8 +24,8 @@ type DesktopProject struct {
 	Remote bool
 	Legacy bool
 
-	// Older local conversations can lack a project ID. Only an exact root
-	// belonging to one project in the full catalog can supply membership.
+	// Older local conversations can lack a project ID. Their exact directory
+	// supplies membership through the project's primary root, or its sole root.
 	unassignedRoots []string
 }
 
@@ -38,20 +38,45 @@ func DesktopProjects(ctx context.Context, call Call) ([]DesktopProject, error) {
 	if err != nil {
 		return nil, err
 	}
-	owners := make(map[string]string)
-	for _, project := range projects {
-		for _, root := range project.Roots {
-			if owner, exists := owners[root]; exists && owner != project.ID {
-				owners[root] = ""
-			} else if !exists {
-				owners[root] = project.ID
+	candidates := make(map[string][]int)
+	for i := range projects {
+		seen := make(map[string]bool)
+		for _, root := range projects[i].Roots {
+			if !seen[root] {
+				seen[root] = true
+				candidates[root] = append(candidates[root], i)
+			}
+		}
+	}
+	// Desktop lists a project's own directory first. An aggregate project can
+	// also include another project's directory as a secondary root, so a shared
+	// root belongs to its primary projects. If there is no primary owner, keep
+	// the older conservative rule and use a root only when exactly one project
+	// declares it.
+	owners := make(map[string]map[int]bool)
+	for root, ownersForRoot := range candidates {
+		selected := ownersForRoot
+		if len(ownersForRoot) > 1 {
+			selected = nil
+			for _, i := range ownersForRoot {
+				if len(projects[i].Roots) > 0 && projects[i].Roots[0] == root {
+					selected = append(selected, i)
+				}
+			}
+		}
+		if len(selected) > 0 {
+			owners[root] = make(map[int]bool, len(selected))
+			for _, i := range selected {
+				owners[root][i] = true
 			}
 		}
 	}
 	for i := range projects {
 		project := &projects[i]
+		seen := make(map[string]bool)
 		for _, root := range project.Roots {
-			if owners[root] == project.ID {
+			if !seen[root] && owners[root][i] {
+				seen[root] = true
 				project.unassignedRoots = append(project.unassignedRoots, root)
 			}
 		}

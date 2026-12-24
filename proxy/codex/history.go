@@ -1,7 +1,9 @@
 package codex
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 )
@@ -11,6 +13,22 @@ type Content struct {
 	Text string `json:"text"`
 	Path string `json:"path"`
 	URL  string `json:"url"`
+}
+
+// Newer App Servers serialize reasoning content as a list of plain strings.
+// Message content still uses the structured object form.
+func (c *Content) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] == '"' {
+		var text string
+		if err := json.Unmarshal(trimmed, &text); err != nil {
+			return err
+		}
+		*c = Content{Type: "text", Text: text}
+		return nil
+	}
+	type content Content
+	return json.Unmarshal(trimmed, (*content)(c))
 }
 
 type Item struct {

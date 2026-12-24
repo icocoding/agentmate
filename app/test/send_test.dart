@@ -36,6 +36,7 @@ class SendTransport extends LanTransport {
   Completer<void>? holdCreate;
   String sendState = 'queued';
   String? activeTurn;
+  final sent = <Json>[];
   final queued = <Json>[];
   final history = <Json>[
     {'id': 'user-1', 'role': 'user', 'text': 'First message'},
@@ -63,6 +64,7 @@ class SendTransport extends LanTransport {
       };
     }
     if (method == 'messages.send') {
+      sent.add(parameters);
       if (activeTurn != null) {
         queued.add({
           'request_id': requestID,
@@ -142,16 +144,23 @@ class SendTransport extends LanTransport {
     }
     if (method == 'turns.stop') {
       activeTurn = null;
-      return {
-        'turn_id': parameters['turn_id'],
-        'status': 'stopRequested',
-      };
+      return {'turn_id': parameters['turn_id'], 'status': 'stopRequested'};
     }
     if (method == 'reasoning.list') {
       return {
         'current': 'high',
         'options': [
           {'id': 'high', 'name': 'High'},
+        ],
+      };
+    }
+    if (method == 'permissions.list') {
+      return {
+        'current': 'workspace-write',
+        'options': [
+          {'id': 'read-only', 'name': 'read-only'},
+          {'id': 'workspace-write', 'name': 'workspace-write'},
+          {'id': 'danger-full-access', 'name': 'danger-full-access'},
         ],
       };
     }
@@ -163,15 +172,11 @@ Future<void> pumpConversation(
   WidgetTester tester,
   SendTransport transport, {
   SessionThread? thread,
+  SessionProject project = const SessionProject('workspace', 'workspace', true),
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      home: Conversation(
-        LocalState(TestDevice()),
-        transport,
-        const SessionProject('workspace', 'workspace', true),
-        thread,
-      ),
+      home: Conversation(LocalState(TestDevice()), transport, project, thread),
     ),
   );
   await tester.pumpAndSettle();
@@ -329,7 +334,9 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('stopping a running turn clears the stop request', (tester) async {
+  testWidgets('stopping a running turn clears the stop request', (
+    tester,
+  ) async {
     final transport = SendTransport()..activeTurn = 'turn-1';
     await pumpConversation(
       tester,
@@ -344,6 +351,70 @@ void main() {
     expect(find.text('已请求停止执行'), findsNothing);
     expect(find.text('已停止执行。'), findsOneWidget);
     expect(find.byTooltip('停止执行'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('DSH composer keeps reasoning effort beside the model name', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pumpConversation(
+      tester,
+      SendTransport(),
+      project: const SessionProject(
+        'harness-workspace',
+        'DSH workspace',
+        true,
+        host: 'dsh',
+      ),
+      thread: const SessionThread('native-thread', 'Send conversation', true),
+    );
+
+    final model = tester.getRect(find.byTooltip('选择会话模型'));
+    final reasoning = tester.getRect(find.byTooltip('选择推理强度'));
+    expect(model.right, closeTo(reasoning.left, 1));
+    expect(find.text('gpt-6-luna'), findsWidgets);
+    expect(find.text('高'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('DSH Desktop permission is selectable for the next message', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final transport = SendTransport()..activeTurn = 'turn-1';
+    await pumpConversation(
+      tester,
+      transport,
+      project: const SessionProject(
+        'harness-workspace',
+        'DSH workspace',
+        true,
+        host: 'dsh',
+      ),
+      thread: const SessionThread('native-thread', 'Send conversation', true),
+    );
+
+    await tester.tap(find.byTooltip('设置 DSH 会话权限'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('只读'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Use the new permission');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送追加消息'));
+    await tester.pumpAndSettle();
+
+    expect(transport.sent.last['permission_mode'], 'read-only');
+    expect(transport.sent.last['model'], isNull);
+    expect(transport.sent.last['reasoning_effort'], isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

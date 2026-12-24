@@ -19,6 +19,29 @@ class ConversationSettingsRow extends StatelessWidget {
   final bool harness, creating;
   final Widget? attachment, permission, model, reasoning, status, action;
 
+  List<Widget> fields({required bool leading}) => [
+    if (leading && attachment != null) attachment!,
+    if (leading && permission != null) permission!,
+    if (harness) ...[
+      if (model != null || reasoning != null)
+        Expanded(
+          child: Row(
+            children: [
+              if (model != null) Flexible(child: model!),
+              if (reasoning != null) reasoning!,
+            ],
+          ),
+        )
+      else
+        const Spacer(),
+      if (status != null) status!,
+    ] else ...[
+      if (model != null) Expanded(child: model!),
+      if (reasoning != null) reasoning!,
+      if (status != null) status!,
+    ],
+  ];
+
   @override
   Widget build(BuildContext context) {
     final largeText = MediaQuery.textScalerOf(context).scale(14) >= 20;
@@ -27,30 +50,14 @@ class ConversationSettingsRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(children: [?attachment, ?permission, const Spacer(), ?action]),
-          Row(
-            children: [
-              if (model != null) Expanded(child: model!),
-              ?reasoning,
-              ?status,
-            ],
-          ),
+          Row(children: fields(leading: false)),
         ],
       );
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(
-          child: Row(
-            children: [
-              ?attachment,
-              ?permission,
-              if (model != null) Expanded(child: model!),
-              ?reasoning,
-              ?status,
-            ],
-          ),
-        ),
+        Expanded(child: Row(children: fields(leading: true))),
         ?action,
       ],
     );

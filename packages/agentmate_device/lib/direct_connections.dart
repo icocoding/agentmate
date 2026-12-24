@@ -1593,7 +1593,7 @@ class _ConversationState extends State<Conversation> {
             input.text,
             model: inheritSettings ? null : selectedModel,
             reasoning: inheritSettings ? null : selectedReasoning,
-            permission: inheritSettings
+            permission: isSteering
                 ? null
                 : selectedDshPermission ?? selectedPermission?.name,
             steerTurn: null,
@@ -1810,7 +1810,7 @@ class _ConversationState extends State<Conversation> {
     harness: widget.project.isDsh,
     compact: true,
     creating: creating,
-    steering: isSteering || usesDesktopSettings,
+    steering: isSteering,
     selected: widget.project.isDsh
         ? ui.ChatPermission.fromDSH(selectedDshPermission)
         : selectedPermission == null

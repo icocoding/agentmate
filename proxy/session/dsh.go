@@ -307,6 +307,15 @@ func (e *Engine) settingsDSH(ctx context.Context, project Project, grant Grant, 
 			return dshError(err)
 		}
 	}
+	if method == "permissions.list" && p.Thread != "" && row.Busy {
+		if desktopOptions, err := dsh.DesktopPermissionOptions(ctx, e.state.Path); err == nil {
+			available := make([]map[string]string, 0, len(desktopOptions))
+			for _, option := range desktopOptions {
+				available = append(available, map[string]string{"id": option.Value, "name": option.Name})
+			}
+			return success(map[string]any{"current": row.Permission, "options": available})
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	options, err := e.dsh.Probe(ctx, e.state.Path, project.Path)

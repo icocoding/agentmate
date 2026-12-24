@@ -60,6 +60,11 @@ type journalEvent struct {
 		CallID, Name                          string
 		Turn                                  int64
 		Title, Model, ReasoningEffort, Preset string
+		Header                                struct {
+			Config struct {
+				Model, ReasoningEffort string
+			} `json:"config"`
+		} `json:"header"`
 	} `json:"data"`
 }
 
@@ -196,6 +201,17 @@ func readSession(path, project string, accepts func(string) bool, history bool) 
 			title = strings.TrimSpace(event.Data.Title)
 		case "model/selection":
 			row.Model, row.Effort = event.Data.Model, event.Data.ReasoningEffort
+		case "request/header":
+			// Current Desktop journals persist the effective model settings on
+			// each request. Some sessions have no model/selection events, so the
+			// header is the only place that records the active reasoning level.
+			config := event.Data.Header.Config
+			if config.Model != "" || config.ReasoningEffort != "" {
+				if config.Model != "" {
+					row.Model = config.Model
+				}
+				row.Effort = config.ReasoningEffort
+			}
 		case "permission/preset":
 			row.Permission = event.Data.Preset
 		case "user/message", "assistant/message":

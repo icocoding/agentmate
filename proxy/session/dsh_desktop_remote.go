@@ -17,8 +17,17 @@ func (e *Engine) sendDSHDesktop(ctx context.Context, key string, row record, ses
 		}
 		return dshError(dsh.ErrBusy)
 	}
-	if p.Model != "" || p.Effort != "" || p.Permission != "" || p.PermissionConfirmed {
-		return Reject("HARNESS_DESKTOP_SETTINGS", "继续桌面会话时请沿用该会话的模型、强度和权限设置")
+	if p.Model != "" || p.Effort != "" {
+		return Reject("HARNESS_DESKTOP_SETTINGS", "继续桌面会话时请沿用该会话的模型和强度设置")
+	}
+	if p.Permission != "" {
+		if p.Permission == "danger-full-access" && !p.PermissionConfirmed {
+			return Reject("PERMISSION_CONFIRM", "请先确认 DSH 完全访问权限")
+		}
+		current, err := dsh.SetDesktopPermission(ctx, e.state.Path, session.ID, p.Permission)
+		if err != nil || current != p.Permission {
+			return Reject("PERMISSION_UNAVAILABLE", "DSH Desktop 未能切换所选权限")
+		}
 	}
 	row.DesktopRemote = true
 	row.Turn = p.Turn

@@ -50,6 +50,7 @@ func TestDSHDesktopHeldSessionQueueAndSteer(t *testing.T) {
 	var calls atomic.Int32
 	var desktopStatus atomic.Int32
 	var repaired atomic.Bool
+	var permissionSet atomic.Bool
 	desktop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var wire struct {
 			RPCID   string
@@ -60,6 +61,7 @@ func TestDSHDesktopHeldSessionQueueAndSteer(t *testing.T) {
 						SessionID string
 						RequestID string
 						Mode      string
+						Preset    string
 						Content   []map[string]string
 					}
 				}
@@ -70,13 +72,37 @@ func TestDSHDesktopHeldSessionQueueAndSteer(t *testing.T) {
 			expectedCookie = replacementCookie
 		}
 		actual, err := r.Cookie(dsh.RemoteCookieName("http://" + r.Host))
-		if r.URL.Path != "/api/session/prompt" || err != nil || actual.Value != expectedCookie ||
+		if err != nil || actual.Value != expectedCookie ||
 			json.NewDecoder(r.Body).Decode(&wire) != nil {
 			t.Error("Desktop received an invalid request")
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
 		request := wire.Payload.Args.Request
+		switch r.URL.Path {
+		case "/api/permissionPresets/catalog":
+			if wire.Method != "permissionPresets/catalog" {
+				t.Error("Desktop received the wrong permission catalog method")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			fmt.Fprintf(w, `{"type":"server-response","rpcId":%q,"result":{"ok":true,"value":{"options":[{"value":"read-only","name":"read-only"},{"value":"workspace-write","name":"workspace-write"},{"value":"danger-full-access","name":"danger-full-access"}]}}}`, wire.RPCID)
+			return
+		case "/api/permissionPresets/set":
+			if wire.Method != "permissionPresets/set" || request.SessionID != native || request.Preset != "read-only" {
+				t.Error("Desktop received the wrong permission switch")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			permissionSet.Store(true)
+			fmt.Fprintf(w, `{"type":"server-response","rpcId":%q,"result":{"ok":true,"value":{"currentValue":"read-only"}}}`, wire.RPCID)
+			return
+		case "/api/session/prompt":
+		default:
+			t.Errorf("Desktop received an unexpected RPC %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		n := calls.Add(1)
 		mode := "queue"
 		if n == 3 {
@@ -146,6 +172,14 @@ func TestDSHDesktopHeldSessionQueueAndSteer(t *testing.T) {
 	if !progress.OK || progress.Value.(map[string]any)["execution"] != (dshExecution{Turn: "7", Status: "inProgress", CanQueue: true, CanSteer: true}) {
 		t.Fatalf("wrong Desktop-owned capabilities: %+v", progress)
 	}
+	catalog := invoke("phone", writable, "permissions.list", "", scope)
+	if !catalog.OK {
+		t.Fatalf("could not read Desktop permissions: %+v", catalog)
+	}
+	permissions := catalog.Value.(map[string]any)["options"].([]map[string]string)
+	if len(permissions) != 3 || permissions[0]["id"] != "read-only" || permissions[2]["id"] != "danger-full-access" {
+		t.Fatalf("wrong Desktop permission catalog: %+v", permissions)
+	}
 	read := invoke("observer", readonly, "threads.read_progress", "", scope)
 	if !read.OK || read.Value.(map[string]any)["execution"] != nil {
 		t.Fatalf("read-only peer received write capabilities: %+v", read)
@@ -209,12 +243,18 @@ func TestDSHDesktopHeldSessionQueueAndSteer(t *testing.T) {
 	}
 	pairingFailure(rejectedRequest)
 	expect(invoke("phone", writable, "messages.send", "22222222222222222222222222222222", message), "queued", "")
+	message["permission_mode"] = "read-only"
+	expect(invoke("phone", writable, "messages.send", "33333333333333333333333333333333", message), "queued", "")
+	if !permissionSet.Load() {
+		t.Fatal("Desktop permission was not switched before the prompt")
+	}
+	delete(message, "permission_mode")
 	message["turn_id"] = "7"
 	if _, err := fmt.Fprintln(journal, "{\"type\":\"turn/end\",\"seq\":3,\"data\":{\"turn\":7}}"); err != nil {
 		t.Fatal(err)
 	}
 	expect(invoke("phone", writable, "messages.steer", "dddddddddddddddddddddddddddddddd", message), "", "TURN_CHANGED")
-	if n := calls.Load(); n != 6 {
-		t.Fatalf("Desktop received %d requests, expected exactly 6", n)
+	if n := calls.Load(); n != 7 {
+		t.Fatalf("Desktop received %d requests, expected exactly 7", n)
 	}
 }
