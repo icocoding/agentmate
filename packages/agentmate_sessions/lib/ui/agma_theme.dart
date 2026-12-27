@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 ThemeData agmaTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
@@ -63,6 +64,9 @@ ThemeData agmaTheme(Brightness brightness) {
       titleMedium: type.titleMedium?.copyWith(fontWeight: FontWeight.w600),
     ),
     appBarTheme: AppBarThemeData(
+      systemOverlayStyle: dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
       toolbarHeight: 64,
       titleSpacing: 20,
       backgroundColor: Colors.transparent,

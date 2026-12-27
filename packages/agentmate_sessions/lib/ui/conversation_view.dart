@@ -3,6 +3,7 @@ import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 
 import 'glass.dart';
+import 'bottom_navigation.dart';
 
 import 'language.dart';
 import 'thread_watch.dart' show watchConversationLabel;
@@ -35,14 +36,20 @@ class ConversationPage extends StatelessWidget {
     required this.history,
     this.beforeHistory = const [],
     this.afterHistory = const [],
+    this.onWatch,
   });
 
   final Widget title, history;
   final List<Widget> actions, beforeHistory, afterHistory;
+  final VoidCallback? onWatch;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Theme.of(context).colorScheme.surface,
+    bottomNavigationBar: AgmaBottomNavigation(
+      selected: AgmaDestination.workspace,
+      onWatch: onWatch,
+    ),
     appBar: AppBar(
       toolbarHeight: MediaQuery.textScalerOf(context).scale(14) >= 20
           ? 208

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'glass.dart';
+import 'bottom_navigation.dart';
 
 import 'package:flutter/services.dart';
 
@@ -282,6 +283,9 @@ class WatchedChatsScreen<T extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
+      bottomNavigationBar: const AgmaBottomNavigation(
+        selected: AgmaDestination.watched,
+      ),
       appBar: AppBar(
         flexibleSpace: const AgmaToolbarSurface(),
         title: Text(watchedConversationsLabel(context)),

@@ -1,5 +1,6 @@
 export 'ui/agma_theme.dart';
 export 'ui/glass.dart';
+export 'ui/bottom_navigation.dart';
 export 'ui/chat_style.dart';
 export 'ui/lists.dart';
 export 'ui/message_body.dart';

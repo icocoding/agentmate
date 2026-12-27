@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'glass.dart';
+import 'bottom_navigation.dart';
 
 import 'language.dart';
 import 'lists.dart';
@@ -10,6 +11,7 @@ class ConnectionsPage extends StatelessWidget {
   const ConnectionsPage({
     super.key,
     this.drawer,
+    this.onWatch,
     required this.onAdd,
     required this.onRefresh,
     this.refreshTooltip,
@@ -17,7 +19,7 @@ class ConnectionsPage extends StatelessWidget {
   });
 
   final Widget? drawer;
-  final VoidCallback? onAdd;
+  final VoidCallback? onAdd, onWatch;
   final Future<void> Function() onRefresh;
   final String? refreshTooltip;
   final List<Widget> sections;
@@ -25,6 +27,13 @@ class ConnectionsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     drawer: drawer,
+    bottomNavigationBar: Builder(
+      builder: (context) => AgmaBottomNavigation(
+        selected: AgmaDestination.connections,
+        onWatch: onWatch,
+        onGrid: drawer == null ? null : Scaffold.of(context).openDrawer,
+      ),
+    ),
     appBar: AppBar(
       flexibleSpace: const AgmaToolbarSurface(),
       leading: drawer == null ? null : const AgmaMenuButton(),
@@ -119,12 +128,15 @@ class ProjectDirectoryPage extends StatelessWidget {
     this.drawer,
     this.actions = const [],
     this.footer,
+    this.onWatch,
+    this.onHome,
     required this.onRefresh,
     required this.rows,
   });
 
   final Widget title;
   final Widget? drawer, footer;
+  final VoidCallback? onWatch, onHome;
   final List<Widget> actions, rows;
   final Future<void> Function() onRefresh;
 
@@ -137,6 +149,11 @@ class ProjectDirectoryPage extends StatelessWidget {
         : null;
     return Scaffold(
       drawer: drawer,
+      bottomNavigationBar: AgmaBottomNavigation(
+        selected: AgmaDestination.workspace,
+        onHome: onHome,
+        onWatch: onWatch,
+      ),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         flexibleSpace: const AgmaToolbarSurface(),
