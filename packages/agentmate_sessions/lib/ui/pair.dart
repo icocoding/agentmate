@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
+
 import 'language.dart';
 import 'lists.dart';
 import 'session_pages.dart';
@@ -30,6 +32,7 @@ class LanPairGuide extends StatelessWidget {
     final waiting = verification != null;
     return Scaffold(
       appBar: AppBar(
+        flexibleSpace: const AgmaToolbarSurface(),
         title: Text(context.agmaText('连接电脑', 'Connect computer')),
       ),
       body: Center(
@@ -170,7 +173,10 @@ class LanPairGuide extends StatelessWidget {
                             'Waiting for confirmation on the computer…',
                           )
                         : busy
-                        ? context.agmaText('正在连接电脑…', 'Connecting to the computer…')
+                        ? context.agmaText(
+                            '正在连接电脑…',
+                            'Connecting to the computer…',
+                          )
                         : context.agmaText('扫描二维码', 'Scan QR code'),
                   ),
                 ),

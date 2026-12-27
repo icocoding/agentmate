@@ -4,6 +4,9 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import 'glass.dart';
+
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
@@ -36,6 +39,7 @@ class _FilePreviewState extends State<FilePreviewScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      flexibleSpace: const AgmaToolbarSurface(),
       title: Tooltip(
         message: widget.name,
         child: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),

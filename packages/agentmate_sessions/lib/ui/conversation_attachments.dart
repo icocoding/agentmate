@@ -12,16 +12,7 @@ class ConversationAttachmentMenu extends StatelessWidget {
     tooltip: context.agmaText('添加附件', 'Add attachment'),
     enabled: onSelected != null,
     onSelected: onSelected,
-    icon: DecoratedBox(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .075),
-      ),
-      child: const Padding(
-        padding: EdgeInsets.all(6),
-        child: Icon(Icons.add_rounded, size: 20),
-      ),
-    ),
+    icon: const Icon(Icons.add_rounded, size: 26),
     itemBuilder: (_) => [
       PopupMenuItem(value: true, child: Text(context.agmaText('照片', 'Photos'))),
       PopupMenuItem(value: false, child: Text(context.agmaText('文件', 'Files'))),

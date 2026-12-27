@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import 'glass.dart';
+
 import 'package:flutter/services.dart';
 
 import '../agentmate_sessions.dart';
@@ -279,7 +282,10 @@ class WatchedChatsScreen<T extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(watchedConversationsLabel(context))),
+      appBar: AppBar(
+        flexibleSpace: const AgmaToolbarSurface(),
+        title: Text(watchedConversationsLabel(context)),
+      ),
       body: ListenableBuilder(
         listenable: feed,
         builder: (context, _) => RefreshIndicator(

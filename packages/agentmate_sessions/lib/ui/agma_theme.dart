@@ -4,40 +4,57 @@ ThemeData agmaTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final colors =
       ColorScheme.fromSeed(
-        seedColor: const Color(0xff424de8),
+        seedColor: const Color(0xff007aff),
         brightness: brightness,
       ).copyWith(
-        primary: dark ? const Color(0xffb9c2ff) : const Color(0xff3543c4),
-        onPrimary: dark ? const Color(0xff1b267a) : Colors.white,
+        primary: dark ? const Color(0xff80beff) : const Color(0xff0066d6),
+        onPrimary: dark ? const Color(0xff092342) : Colors.white,
         primaryContainer: dark
-            ? const Color(0xff2c366b)
-            : const Color(0xffe5e9ff),
+            ? const Color(0xff244774)
+            : const Color(0xffd9edff),
         onPrimaryContainer: dark
-            ? const Color(0xffedf0ff)
-            : const Color(0xff1c2b70),
-        surface: dark ? const Color(0xff10141f) : const Color(0xfff6f7fc),
-        onSurface: dark ? const Color(0xffeef0f9) : const Color(0xff171e32),
+            ? const Color(0xffe4f2ff)
+            : const Color(0xff064883),
+        surface: dark ? const Color(0xff101827) : const Color(0xfff2f6fc),
+        onSurface: dark ? const Color(0xfff2f6ff) : const Color(0xff142034),
         onSurfaceVariant: dark
-            ? const Color(0xffa8b2c9)
-            : const Color(0xff505b74),
-        surfaceContainerLowest: dark ? const Color(0xff0c1019) : Colors.white,
-        surfaceContainerLow: dark ? const Color(0xff161c29) : Colors.white,
+            ? const Color(0xffb7c4d7)
+            : const Color(0xff46576f),
+        surfaceContainerLowest: dark ? const Color(0xff0c1320) : Colors.white,
+        surfaceContainerLow: dark ? const Color(0xff202b3d) : Colors.white,
         surfaceContainer: dark
-            ? const Color(0xff1d2535)
-            : const Color(0xffeef1f8),
+            ? const Color(0xff283548)
+            : const Color(0xffe8eff9),
         surfaceContainerHigh: dark
-            ? const Color(0xff252e42)
-            : const Color(0xffe7ebf5),
-        outline: dark ? const Color(0xff7b88a6) : const Color(0xff727e98),
+            ? const Color(0xff344257)
+            : const Color(0xffdee7f4),
+        outline: dark ? const Color(0xff8b9bb2) : const Color(0xff687b95),
         outlineVariant: dark
-            ? const Color(0xff38445d)
-            : const Color(0xffd5dcec),
+            ? const Color(0xff414e64)
+            : const Color(0xffcdd9e8),
       );
   final base = ThemeData(useMaterial3: true, colorScheme: colors);
   final type = base.textTheme;
-  final field = OutlineInputBorder(borderRadius: BorderRadius.circular(13));
+  final field = OutlineInputBorder(borderRadius: BorderRadius.circular(16));
   return base.copyWith(
-    scaffoldBackgroundColor: colors.surface,
+    scaffoldBackgroundColor: Colors.transparent,
+    splashFactory: InkRipple.splashFactory,
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size.square(44)),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(0, 44),
+        textStyle: type.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        backgroundColor: colors.surfaceContainerLow.withValues(alpha: .65),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+    ),
     textTheme: type.copyWith(
       headlineMedium: type.headlineMedium?.copyWith(
         fontWeight: FontWeight.w800,
@@ -46,24 +63,33 @@ ThemeData agmaTheme(Brightness brightness) {
       titleMedium: type.titleMedium?.copyWith(fontWeight: FontWeight.w600),
     ),
     appBarTheme: AppBarThemeData(
-      backgroundColor: colors.surface,
+      toolbarHeight: 64,
+      titleSpacing: 20,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      actionsPadding: const EdgeInsetsDirectional.only(end: 10),
+      iconTheme: IconThemeData(color: colors.primary, size: 22),
       foregroundColor: colors.onSurface,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: type.titleLarge?.copyWith(
         color: colors.onSurface,
+        fontSize: 20,
+        letterSpacing: -.45,
         fontWeight: FontWeight.w700,
       ),
     ),
     cardTheme: CardThemeData(
       margin: const EdgeInsets.only(bottom: 8),
-      color: colors.surfaceContainerLow,
+      color: colors.surfaceContainerLow.withValues(alpha: dark ? .91 : .82),
       surfaceTintColor: Colors.transparent,
-      elevation: 0,
+      elevation: 2,
+      shadowColor: dark ? const Color(0x66000000) : const Color(0x25324c76),
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: dark ? const Color(0x30ffffff) : Colors.white),
       ),
     ),
     dividerTheme: DividerThemeData(color: colors.outlineVariant, space: 1),
@@ -78,9 +104,11 @@ ThemeData agmaTheme(Brightness brightness) {
       ),
     ),
     inputDecorationTheme: InputDecorationThemeData(
+      filled: true,
+      fillColor: colors.surfaceContainerLowest.withValues(alpha: .72),
       border: field,
       enabledBorder: field.copyWith(
-        borderSide: BorderSide(color: colors.outline),
+        borderSide: BorderSide(color: colors.outlineVariant),
       ),
       focusedBorder: field.copyWith(
         borderSide: BorderSide(color: colors.primary, width: 2),
@@ -91,7 +119,9 @@ ThemeData agmaTheme(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+        shape: const StadiumBorder(),
+        elevation: 2,
+        shadowColor: colors.primary.withValues(alpha: .35),
         textStyle: type.labelLarge?.copyWith(fontWeight: FontWeight.w700),
         disabledBackgroundColor: colors.surfaceContainerHigh,
         disabledForegroundColor: colors.onSurfaceVariant,
@@ -101,7 +131,24 @@ ThemeData agmaTheme(Brightness brightness) {
       color: colors.primary,
       linearMinHeight: 3,
     ),
+    drawerTheme: const DrawerThemeData(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadiusDirectional.horizontal(
+          end: Radius.circular(28),
+        ),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surfaceContainerLow,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+    ),
     bottomSheetTheme: BottomSheetThemeData(
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       backgroundColor: colors.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
     ),

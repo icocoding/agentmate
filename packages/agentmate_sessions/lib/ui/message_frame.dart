@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'language.dart';
 import 'message_body.dart';
 
 class MessageFrame extends StatelessWidget {
@@ -11,6 +12,7 @@ class MessageFrame extends StatelessWidget {
     this.grouped = false,
     this.timestamp,
     this.onLongPress,
+    this.editDraft,
   });
 
   final bool own;
@@ -19,6 +21,7 @@ class MessageFrame extends StatelessWidget {
   final bool grouped;
   final DateTime? timestamp;
   final VoidCallback? onLongPress;
+  final VoidCallback? Function()? editDraft;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +42,7 @@ class MessageFrame extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
               child: Padding(
-                padding: EdgeInsets.only(top: grouped ? 2 : 6, bottom: 1),
+                padding: EdgeInsets.only(top: grouped ? 4 : 12, bottom: 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -69,7 +72,7 @@ class MessageFrame extends StatelessWidget {
           );
         }
         return Padding(
-          padding: EdgeInsets.only(top: grouped ? 3 : 7, bottom: 2),
+          padding: EdgeInsets.only(top: grouped ? 4 : 12, bottom: 4),
           child: Align(
             alignment: AlignmentDirectional.centerEnd,
             child: GestureDetector(
@@ -78,7 +81,21 @@ class MessageFrame extends StatelessWidget {
                   onLongPress ??
                   (readText == null
                       ? null
-                      : () => MessageActions.show(context, readText)),
+                      : () => MessageActions.show(
+                          context,
+                          readText,
+                          actions: [
+                            if (editDraft?.call() case final edit?)
+                              MessageMenuAction(
+                                icon: Icons.edit_outlined,
+                                label: context.agmaText(
+                                  '编辑为新消息',
+                                  'Edit as new message',
+                                ),
+                                onSelected: edit,
+                              ),
+                          ],
+                        )),
               child: Container(
                 constraints: BoxConstraints(
                   maxWidth: (constraints.maxWidth * .83)
@@ -87,16 +104,11 @@ class MessageFrame extends StatelessWidget {
                 ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
-                  vertical: 7,
+                  vertical: 10,
                 ),
                 decoration: BoxDecoration(
                   color: colors.primaryContainer,
-                  borderRadius: const BorderRadiusDirectional.only(
-                    topStart: Radius.circular(16),
-                    topEnd: Radius.circular(16),
-                    bottomStart: Radius.circular(16),
-                    bottomEnd: Radius.circular(5),
-                  ),
+                  borderRadius: BorderRadius.circular(23),
                 ),
                 child: body,
               ),

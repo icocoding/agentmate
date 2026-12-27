@@ -1593,7 +1593,7 @@ class _ConversationState extends State<Conversation> {
             input.text,
             model: inheritSettings ? null : selectedModel,
             reasoning: inheritSettings ? null : selectedReasoning,
-            permission: inheritSettings
+            permission: isSteering
                 ? null
                 : selectedDshPermission ?? selectedPermission?.name,
             steerTurn: null,
@@ -1810,7 +1810,7 @@ class _ConversationState extends State<Conversation> {
     harness: widget.project.isDsh,
     compact: true,
     creating: creating,
-    steering: isSteering || usesDesktopSettings,
+    steering: isSteering,
     selected: widget.project.isDsh
         ? ui.ChatPermission.fromDSH(selectedDshPermission)
         : selectedPermission == null
@@ -2530,6 +2530,31 @@ class _ConversationState extends State<Conversation> {
     );
   }
 
+  bool get _canReuseMessage =>
+      canWrite &&
+      !sending &&
+      !picking &&
+      !workingQueue &&
+      !isSteering &&
+      pending == null &&
+      conversion == null &&
+      editing == null &&
+      attachments.isEmpty &&
+      input.text.isEmpty;
+
+  VoidCallback? _draftAction(String text) =>
+      _canReuseMessage ? () => _editAsDraft(text) : null;
+
+  void _editAsDraft(String text) {
+    if (!mounted || !_canReuseMessage) return;
+    input.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    unawaited(saveDraft(text));
+    composerFocus.requestFocus();
+  }
+
   Widget chat(BuildContext context, SessionThread selected) {
     final all = messages.values.toList(growable: false);
     final ordered = <SessionMessage>[];
@@ -2658,6 +2683,14 @@ class _ConversationState extends State<Conversation> {
                       prior?.role == message.role &&
                       prior?.turn == message.turn,
                   timestamp: message.timestamp,
+                  editDraft:
+                      own &&
+                          !message.truncated &&
+                          body.isNotEmpty &&
+                          message.files.isEmpty &&
+                          message.imageCount == 0
+                      ? () => _draftAction(body)
+                      : null,
                   readText: body.isNotEmpty || message.files.isNotEmpty
                       ? () => readMessageText(message)
                       : null,

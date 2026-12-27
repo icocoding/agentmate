@@ -1,11 +1,36 @@
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
+
 class ConversationTheme extends StatelessWidget {
   const ConversationTheme({super.key, required this.child});
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => child;
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme.copyWith(
+      surface: dark ? const Color(0xff171819) : const Color(0xfffafafa),
+      primaryContainer: dark
+          ? const Color(0xff493329)
+          : const Color(0xffffeee2),
+      onPrimaryContainer: dark
+          ? const Color(0xffffc69d)
+          : const Color(0xff8c3c16),
+    );
+    return Theme(
+      data: theme.copyWith(
+        colorScheme: colors,
+        iconTheme: IconThemeData(color: colors.onSurface),
+        appBarTheme: theme.appBarTheme.copyWith(
+          foregroundColor: colors.onSurface,
+          iconTheme: IconThemeData(color: colors.onSurface, size: 23),
+        ),
+      ),
+      child: child,
+    );
+  }
 }
 
 class ConversationTitle extends StatelessWidget {
@@ -21,9 +46,10 @@ class ConversationTitle extends StatelessWidget {
         Text(
           title,
           style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -.25,
           ),
-          maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.2 ? 5 : 2,
+          maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.2 ? 5 : 1,
           overflow: TextOverflow.ellipsis,
         ),
         Text(
@@ -45,18 +71,10 @@ class ComposerFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.brightness == Brightness.dark
-              ? colors.surfaceContainerHigh
-              : colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: colors.outlineVariant),
-        ),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: AgmaGlass(
+        radius: 28,
         child: Column(mainAxisSize: MainAxisSize.min, children: children),
       ),
     );
@@ -87,7 +105,7 @@ class ComposerInput extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       child: TextField(
         controller: controller,
         focusNode: focusNode,
@@ -98,14 +116,14 @@ class ComposerInput extends StatelessWidget {
         textInputAction: action,
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(
-          labelText: hint,
+          hintText: hint,
           counterText: '',
           isDense: true,
           filled: false,
           hintStyle: theme.textTheme.bodyLarge?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
-          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
           border: InputBorder.none,
           enabledBorder: InputBorder.none,
           focusedBorder: InputBorder.none,
@@ -133,8 +151,11 @@ class SendArrow extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return IconButton.filled(
       style: IconButton.styleFrom(
-        disabledBackgroundColor: colors.primary.withValues(alpha: .32),
-        disabledForegroundColor: colors.onSurface.withValues(alpha: .52),
+        minimumSize: const Size.square(44),
+        backgroundColor: colors.onSurface,
+        foregroundColor: colors.surface,
+        disabledBackgroundColor: colors.onSurface.withValues(alpha: .08),
+        disabledForegroundColor: colors.onSurface.withValues(alpha: .46),
       ),
       tooltip: tooltip,
       onPressed: send,

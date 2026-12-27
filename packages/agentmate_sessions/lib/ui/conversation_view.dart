@@ -2,6 +2,8 @@ import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
+
 import 'language.dart';
 import 'thread_watch.dart' show watchConversationLabel;
 
@@ -40,16 +42,31 @@ class ConversationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Theme.of(context).colorScheme.surface,
     appBar: AppBar(
       toolbarHeight: MediaQuery.textScalerOf(context).scale(14) >= 20
           ? 208
-          : 76,
-      automaticallyImplyLeading: true,
+          : 68,
+      automaticallyImplyLeading: false,
+      leadingWidth: 62,
+      leading: ModalRoute.of(context)?.impliesAppBarDismissal == true
+          ? const Padding(
+              padding: EdgeInsetsDirectional.only(start: 12),
+              child: Center(child: AgmaGlass(child: BackButton())),
+            )
+          : null,
       scrolledUnderElevation: 0,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      titleSpacing: 4,
+      titleSpacing: ModalRoute.of(context)?.impliesAppBarDismissal == true
+          ? 10
+          : 20,
       title: title,
-      actions: [...actions, const SizedBox(width: 8)],
+      actions: [
+        for (final action in actions)
+          if (action is ConversationActions)
+            Center(child: AgmaGlass(child: action))
+          else
+            action,
+      ],
     ),
     body: SafeArea(
       top: false,
@@ -152,7 +169,7 @@ class ConversationTimeline extends StatelessWidget {
             reverse: true,
             shrinkWrap: true,
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(17, 6, 17, 6),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
             itemCount: itemCount,
             findChildIndexCallback: findChildIndexCallback,
             itemBuilder: itemBuilder,

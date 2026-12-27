@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:agentmate_sessions/agentmate_sessions.dart';
+import 'package:agentmate_sessions/ui/glass.dart';
 import 'package:agentmate_sessions/ui/language.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -88,6 +89,7 @@ class _ScannerState extends State<_Scanner> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      flexibleSpace: const AgmaToolbarSurface(),
       title: Text(context.agmaText('扫描 Agma 二维码', 'Scan Agma QR code')),
     ),
     body: MobileScanner(

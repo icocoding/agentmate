@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
+
 import '../agentmate_sessions.dart';
 import 'conversation_view.dart';
 import 'language.dart';
@@ -328,7 +330,10 @@ class ConversationTracePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.agmaText('轨迹', 'Trace'))),
+    appBar: AppBar(
+      flexibleSpace: const AgmaToolbarSurface(),
+      title: Text(context.agmaText('轨迹', 'Trace')),
+    ),
     body: SafeArea(top: false, child: body),
   );
 }

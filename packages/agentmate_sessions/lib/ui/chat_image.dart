@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
+
 import 'language.dart';
 
 class NativeMessageImages extends StatelessWidget {
@@ -168,6 +170,7 @@ class _ImageViewerState extends State<_ImageViewer> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      flexibleSpace: const AgmaToolbarSurface(),
       leading: const CloseButton(),
       title: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis),
     ),

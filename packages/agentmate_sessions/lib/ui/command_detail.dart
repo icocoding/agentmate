@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import 'glass.dart';
+
 import 'package:flutter/services.dart';
 
 import '../agentmate_sessions.dart';
@@ -22,6 +25,7 @@ class CommandDetailScreen extends StatelessWidget {
     length: 2,
     child: Scaffold(
       appBar: AppBar(
+        flexibleSpace: const AgmaToolbarSurface(),
         title: Text(context.agmaText('命令详情', 'Command details')),
         bottom: TabBar(
           tabs: [

@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
+
 import '../agentmate_sessions.dart' show CodedFailure;
 import 'chat_image.dart';
 import 'language.dart';
@@ -110,6 +112,7 @@ class _LongMessagePageState extends State<LongMessagePage> {
     final changed = error is CodedFailure && error.code == 'CURSOR_INVALID';
     return Scaffold(
       appBar: AppBar(
+        flexibleSpace: const AgmaToolbarSurface(),
         title: Text(context.agmaText('完整消息', 'Full message')),
         actions: [MessageActions(readText: widget.readText)],
       ),

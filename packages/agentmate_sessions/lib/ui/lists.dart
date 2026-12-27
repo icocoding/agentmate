@@ -9,15 +9,27 @@ class ConnectionGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     return SizedBox.square(
       dimension: 40,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.primaryContainer,
-          borderRadius: BorderRadius.circular(11),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              dark ? const Color(0xff385678) : const Color(0xfff5fbff),
+              colors.primaryContainer,
+            ],
+          ),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: dark ? .18 : .9),
+          ),
+          borderRadius: BorderRadius.circular(14),
         ),
-        child: Icon(icon, size: 21, color: colors.onPrimaryContainer),
+        child: Icon(icon, size: 21, color: colors.primary),
       ),
     );
   }
@@ -163,8 +175,9 @@ class StartConversationButton extends StatelessWidget {
         FilledButton.icon(
           onPressed: onPressed,
           style: FilledButton.styleFrom(
-            elevation: 6,
-            shadowColor: Theme.of(context).colorScheme.shadow,
+            elevation: 3,
+            shadowColor: Theme.of(context).colorScheme.primary
+                .withValues(alpha: .4),
             minimumSize: const Size.fromHeight(52),
             shape: const StadiumBorder(),
           ),
@@ -305,10 +318,7 @@ class ThreadTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 2),
-                child: Icon(Icons.chat_bubble_outline_rounded, size: 20),
-              ),
+              const ConnectionGlyph(Icons.chat_bubble_outline_rounded),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
