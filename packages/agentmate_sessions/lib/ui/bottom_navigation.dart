@@ -12,10 +12,12 @@ class AgmaBottomNavigation extends StatelessWidget {
     this.onHome,
     this.onWatch,
     this.onGrid,
+    this.hasActivity = false,
   });
 
   final AgmaDestination selected;
   final VoidCallback? onHome, onWatch, onGrid;
+  final bool hasActivity;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +32,7 @@ class AgmaBottomNavigation extends StatelessWidget {
     Widget button(
       AgmaDestination destination,
       String label,
-      IconData icon,
+      Widget icon,
       VoidCallback? action,
     ) {
       final active = destination == selected;
@@ -40,38 +42,38 @@ class AgmaBottomNavigation extends StatelessWidget {
           tooltip: label,
           onPressed: action,
           style: IconButton.styleFrom(
-            minimumSize: const Size(72, 48),
+            minimumSize: const Size(68, 44),
             shape: const StadiumBorder(),
             foregroundColor: active
                 ? colors.onSurface
-                : colors.onSurfaceVariant,
+                : colors.onSurface.withValues(alpha: .54),
             disabledForegroundColor: active
                 ? colors.onSurface
                 : colors.onSurfaceVariant.withValues(alpha: .45),
             backgroundColor: active
-                ? colors.onSurface.withValues(alpha: .1)
+                ? colors.onSurface.withValues(alpha: .08)
                 : null,
             disabledBackgroundColor: active
-                ? colors.onSurface.withValues(alpha: .1)
+                ? colors.onSurface.withValues(alpha: .08)
                 : null,
           ),
-          icon: Icon(icon, size: 24),
+          icon: icon,
         ),
       );
     }
 
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.only(bottom: 4),
+      minimum: const EdgeInsets.only(top: 8, bottom: 12),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         mainAxisSize: MainAxisSize.max,
-        spacing: 12,
+        spacing: 20,
         children: [
           button(
             AgmaDestination.connections,
             context.agmaText('连接主页', 'Connections home'),
-            home ? Icons.home_rounded : Icons.home_outlined,
+            Icon(home ? Icons.home_rounded : Icons.home_outlined, size: 25),
             home
                 ? null
                 : onHome ?? () => navigator.popUntil((route) => route.isFirst),
@@ -79,9 +81,18 @@ class AgmaBottomNavigation extends StatelessWidget {
           button(
             AgmaDestination.watched,
             context.agmaText('查看关注的会话', 'View watched conversations'),
-            selected == AgmaDestination.watched
-                ? Icons.smart_toy_rounded
-                : Icons.smart_toy_outlined,
+            Badge(
+              isLabelVisible: hasActivity,
+              backgroundColor: const Color(0xfff27925),
+              smallSize: 9,
+              offset: const Offset(1, -1),
+              child: Icon(
+                selected == AgmaDestination.watched
+                    ? Icons.cloud_rounded
+                    : Icons.cloud_outlined,
+                size: 26,
+              ),
+            ),
             onWatch,
           ),
           button(
@@ -89,9 +100,32 @@ class AgmaBottomNavigation extends StatelessWidget {
             home
                 ? context.agmaText('更多菜单', 'More menu')
                 : context.agmaText('返回上一级', 'Back to previous screen'),
-            grid ? Icons.grid_view_rounded : Icons.grid_view_outlined,
+            const _WorkspaceGlyph(),
             onGrid ?? (navigator.canPop() ? navigator.maybePop : null),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkspaceGlyph extends StatelessWidget {
+  const _WorkspaceGlyph();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = IconTheme.of(context).color;
+    return SizedBox.square(
+      dimension: 20,
+      child: Wrap(
+        spacing: 3,
+        runSpacing: 3,
+        children: [
+          for (var i = 0; i < 4; i++)
+            DecoratedBox(
+              decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+              child: const SizedBox.square(dimension: 8.5),
+            ),
         ],
       ),
     );

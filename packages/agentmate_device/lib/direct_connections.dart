@@ -2766,6 +2766,10 @@ class _ConversationState extends State<Conversation> {
           );
     return ui.ConversationPage(
       onWatch: widget.onWatch,
+      hasActivity:
+          unread ||
+          interactionCount > 0 ||
+          (watch?.rows.any((item) => item.status == 'approval') ?? false),
       title: ui.ConversationTitle(
         selected.title,
         [
@@ -2825,6 +2829,8 @@ class _ConversationState extends State<Conversation> {
           ),
         banners(),
         if (canWrite || pending != null || input.text.isNotEmpty) ...[
+          if (MediaQuery.viewInsetsOf(context).bottom == 0)
+            ui.TimelineHistoryStats(all),
           if (editing == null && attachments.isNotEmpty) attachmentChips(),
           ui.ConversationComposer(
             controller: input,
@@ -2896,8 +2902,6 @@ class _ConversationState extends State<Conversation> {
               ),
             ),
           ),
-          if (MediaQuery.viewInsetsOf(context).bottom == 0)
-            ui.TimelineHistoryStats(all),
         ] else
           Padding(
             padding: EdgeInsets.all(12),

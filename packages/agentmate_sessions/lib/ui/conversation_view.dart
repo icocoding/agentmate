@@ -37,11 +37,13 @@ class ConversationPage extends StatelessWidget {
     this.beforeHistory = const [],
     this.afterHistory = const [],
     this.onWatch,
+    this.hasActivity = false,
   });
 
   final Widget title, history;
   final List<Widget> actions, beforeHistory, afterHistory;
   final VoidCallback? onWatch;
+  final bool hasActivity;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -49,6 +51,7 @@ class ConversationPage extends StatelessWidget {
     bottomNavigationBar: AgmaBottomNavigation(
       selected: AgmaDestination.workspace,
       onWatch: onWatch,
+      hasActivity: hasActivity,
     ),
     appBar: AppBar(
       toolbarHeight: MediaQuery.textScalerOf(context).scale(14) >= 20
