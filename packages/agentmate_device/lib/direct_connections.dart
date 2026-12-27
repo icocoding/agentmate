@@ -515,7 +515,7 @@ class _DirectConnectionsState extends State<DirectConnections>
   Future<void> openWatched() async {
     final device = store.devices.length == 1
         ? store.devices.single
-        : await showModalBottomSheet<LanDevice>(
+        : await ui.showAgmaSheet<LanDevice>(
             context: context,
             builder: (context) => SafeArea(
               child: ListView(
@@ -647,7 +647,7 @@ class _DirectConnectionsState extends State<DirectConnections>
       );
 
   Future<void> forget(LanDevice device) async {
-    final answer = await showDialog<bool>(
+    final answer = await ui.showAgmaDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.agmaText('移除此设备？', 'Remove this device?')),
@@ -698,13 +698,15 @@ class _DirectConnectionsState extends State<DirectConnections>
                 : revoked
                 ? context.agmaText('已撤销', 'Revoked')
                 : context.agmaText('离线', 'Offline'),
-            menu: PopupMenuButton<String>(
+            menu: ui.AgmaPopupButton<String>(
               tooltip: context.agmaText('设备设置', 'Device settings'),
               onSelected: (_) => forget(device),
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'forget',
-                  child: Text(context.agmaText('移除此设备', 'Remove this device')),
+              actions: [
+                ui.AgmaAction(
+                  'forget',
+                  Icons.link_off_rounded,
+                  context.agmaText('移除此设备', 'Remove this device'),
+                  destructive: true,
                 ),
               ],
             ),
@@ -815,7 +817,7 @@ class _PairingGuideState extends State<PairingGuide> {
     busy: busy,
     scan: () => pair(widget.platform.scanPairingQR),
     paste: () => pair(
-      () => showDialog<String>(
+      () => ui.showAgmaDialog<String>(
         context: context,
         builder: (_) => const InvitationDialog(),
       ),

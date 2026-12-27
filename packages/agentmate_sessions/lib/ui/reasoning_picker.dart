@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import '../agentmate_sessions.dart';
 import 'language.dart';
 
@@ -64,7 +66,7 @@ class _ReasoningPickerState extends State<ReasoningPicker> {
   }
 
   Future<void> _open(BuildContext context) async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showAgmaSheet<String>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,

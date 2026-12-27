@@ -2,6 +2,8 @@ import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import 'workspace.dart';
 
 import 'language.dart';
@@ -188,20 +190,20 @@ class ConversationActions extends StatelessWidget {
   final String? nativeID;
   final bool refreshEnabled;
   final bool? watching, stopEnabled;
-  final List<PopupMenuEntry<String>> extra;
+  final List<AgmaAction<String>> extra;
 
   @override
   Widget build(BuildContext context) {
     final id = nativeID;
-    return PopupMenuButton<String>(
+    return AgmaPopupButton<String>(
       tooltip: context.agmaText('会话操作', 'Conversation actions'),
-      icon: const Icon(Icons.more_horiz_rounded, size: 22),
+      icon: Icons.more_horiz_rounded,
       onSelected: (action) {
         if (action != 'native-id' || id == null) {
           onSelected(action);
           return;
         }
-        showDialog<void>(
+        showAgmaDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
             title: Text(context.agmaText('原生会话 ID', 'Native conversation ID')),
@@ -215,36 +217,45 @@ class ConversationActions extends StatelessWidget {
           ),
         );
       },
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          value: 'trace',
-          child: Text(context.agmaText('轨迹', 'Trace')),
+      actions: [
+        AgmaAction(
+          'trace',
+          Icons.timeline_rounded,
+          context.agmaText('轨迹', 'Trace'),
         ),
-        PopupMenuItem(
-          value: 'project-files',
-          child: Text(context.agmaText('项目文件', 'Project files')),
+        AgmaAction(
+          'project-files',
+          Icons.folder_outlined,
+          context.agmaText('项目文件', 'Project files'),
         ),
         if (id != null)
-          PopupMenuItem(
-            value: 'native-id',
-            child: Text(context.agmaText('原生会话 ID', 'Native conversation ID')),
+          AgmaAction(
+            'native-id',
+            Icons.tag_rounded,
+            context.agmaText('原生会话 ID', 'Native conversation ID'),
           ),
         ...extra,
-        PopupMenuItem(
+        AgmaAction(
+          'refresh',
+          Icons.refresh_rounded,
+          context.agmaText('刷新回复', 'Refresh reply'),
           enabled: refreshEnabled,
-          value: 'refresh',
-          child: Text(context.agmaText('刷新回复', 'Refresh reply')),
         ),
         if (watching case final watched?)
-          PopupMenuItem(
-            value: 'watch',
-            child: Text(watchConversationLabel(context, watched)),
+          AgmaAction(
+            'watch',
+            watched
+                ? Icons.bookmark_remove_outlined
+                : Icons.bookmark_add_outlined,
+            watchConversationLabel(context, watched),
           ),
         if (stopEnabled case final enabled?)
-          PopupMenuItem(
+          AgmaAction(
+            'stop',
+            Icons.stop_circle_outlined,
+            context.agmaText('停止执行', 'Stop'),
             enabled: enabled,
-            value: 'stop',
-            child: Text(context.agmaText('停止执行', 'Stop')),
+            destructive: true,
           ),
       ],
     );

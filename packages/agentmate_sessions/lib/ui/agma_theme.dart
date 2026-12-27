@@ -138,6 +138,8 @@ ThemeData agmaTheme(Brightness brightness) {
     drawerTheme: const DrawerThemeData(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrimColor: Color(0x380b1424),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadiusDirectional.horizontal(
           end: Radius.circular(28),
@@ -145,9 +147,23 @@ ThemeData agmaTheme(Brightness brightness) {
       ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: colors.surfaceContainerLow,
+      backgroundColor: colors.surfaceContainerLow.withValues(alpha: .92),
+      elevation: 0,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(26),
+        side: BorderSide(
+          color: Colors.white.withValues(alpha: dark ? .22 : .9),
+        ),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: colors.surfaceContainerLow,
+      surfaceTintColor: Colors.transparent,
+      elevation: 4,
+      shadowColor: const Color(0x260b1424),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      textStyle: type.bodyLarge?.copyWith(color: colors.onSurface),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       shape: const RoundedRectangleBorder(

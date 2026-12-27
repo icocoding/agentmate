@@ -1,5 +1,8 @@
 import 'package:flutter/cupertino.dart' show CupertinoSearchTextField;
 import 'package:flutter/material.dart';
+
+import 'overlays.dart';
+
 import 'package:flutter/services.dart';
 
 import 'language.dart';
@@ -81,7 +84,7 @@ class AgmaWorkspaceState extends State<AgmaWorkspace> {
         .toList()
         .reversed
         .toList();
-    final selected = await showModalBottomSheet<_RecentConversation>(
+    final selected = await showAgmaSheet<_RecentConversation>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,

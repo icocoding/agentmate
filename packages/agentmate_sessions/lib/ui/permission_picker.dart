@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import '../agentmate_sessions.dart';
 import 'language.dart';
 
@@ -114,7 +116,7 @@ class CodexPermissionPicker extends StatelessWidget {
   final bool creating, readOnly, steering, compact;
 
   Future<void> _open(BuildContext context) async {
-    final result = await showModalBottomSheet<({CodexPermission? mode})>(
+    final result = await showAgmaSheet<({CodexPermission? mode})>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -197,7 +199,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
   Future<void> _choose(CodexPermission? mode) async {
     if (mode != null && mode.needsConfirmation) {
       final full = mode.fullAccess;
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showAgmaDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(

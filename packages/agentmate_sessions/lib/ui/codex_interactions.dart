@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import '../agentmate_sessions.dart';
 import 'language.dart';
 
@@ -44,7 +46,7 @@ class _CodexInteractionsState extends State<CodexInteractionsSheet> {
 
   Future<void> _open(Json request) async {
     final kind = field(request, 'kind');
-    final choice = await showDialog<Json>(
+    final choice = await showAgmaDialog<Json>(
       context: context,
       builder: (_) => kind == 'questions'
           ? _QuestionsDialog(questions: rows(request, 'questions', object))
@@ -345,7 +347,7 @@ class PendingInteractionsButton extends StatelessWidget {
       ),
     ),
     onPressed: () async {
-      await showModalBottomSheet<void>(
+      await showAgmaSheet<void>(
         context: context,
         isScrollControlled: true,
         showDragHandle: true,

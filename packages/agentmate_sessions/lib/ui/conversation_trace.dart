@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import 'glass.dart';
 
 import '../agentmate_sessions.dart';
@@ -257,7 +259,7 @@ class _ConversationTraceListState extends State<ConversationTraceList> {
     int? ms,
   ) {
     final full = row.truncated ? widget.readFull(row.id) : null;
-    showModalBottomSheet<void>(
+    showAgmaSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,

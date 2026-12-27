@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import '../agentmate_sessions.dart';
 import 'language.dart';
 
@@ -36,7 +38,7 @@ class ModelPicker extends StatelessWidget {
   String label(String value) => formatModel?.call(value) ?? value;
 
   Future<void> _open(BuildContext context) async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showAgmaSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import 'glass.dart';
 
 import 'language.dart';
@@ -398,20 +400,22 @@ class DirectoryConnectionActions extends StatelessWidget {
   final VoidCallback onRefresh, onLeave;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<String>(
+  Widget build(BuildContext context) => AgmaPopupButton<String>(
     tooltip: context.agmaText('更多操作', 'More actions'),
     onSelected: (choice) {
       if (choice == 'refresh') onRefresh();
       if (choice == 'leave') onLeave();
     },
-    itemBuilder: (_) => [
-      PopupMenuItem(
-        value: 'refresh',
-        child: Text(context.agmaText('刷新项目', 'Refresh projects')),
+    actions: [
+      AgmaAction(
+        'refresh',
+        Icons.refresh_rounded,
+        context.agmaText('刷新项目', 'Refresh projects'),
       ),
-      PopupMenuItem(
-        value: 'leave',
-        child: Text(context.agmaText('返回上一页', 'Go back')),
+      AgmaAction(
+        'leave',
+        Icons.arrow_back_rounded,
+        context.agmaText('返回上一页', 'Go back'),
       ),
     ],
   );

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import 'permission_picker.dart';
 
 import '../agentmate_sessions.dart';
@@ -114,7 +116,7 @@ class PermissionPicker extends StatelessWidget {
   final String? readOnlyTooltip;
 
   Future<void> _open(BuildContext context) async {
-    final result = await showModalBottomSheet<({ChatPermission? mode})>(
+    final result = await showAgmaSheet<({ChatPermission? mode})>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -225,7 +227,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
   Future<void> _choose(ChatPermission? mode) async {
     if (mode != null && mode.needsConfirmation) {
       final full = mode.fullAccess;
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showAgmaDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(

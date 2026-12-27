@@ -34,20 +34,26 @@ class _AgmaMenuSwipeState extends State<AgmaMenuSwipe> {
         Theme.of(context).platform == TargetPlatform.android &&
         ModalRoute.of(context)?.isFirst == true;
     return PopScope<Object?>(
-      canPop: !handlesAndroidBack || !Scaffold.of(context).isDrawerOpen,
+      // Android owns both edge gestures. Keep the root route in the app so
+      // the first back gesture can open the menu. An open drawer already
+      // supplies a LocalHistoryEntry that handles the next back gesture.
+      canPop: !handlesAndroidBack || Scaffold.of(context).isDrawerOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || !handlesAndroidBack) return;
         final scaffold = Scaffold.of(context);
-        if (scaffold.isDrawerOpen) scaffold.closeDrawer();
+        if (scaffold.isDrawerOpen) {
+          scaffold.closeDrawer();
+        } else {
+          scaffold.openDrawer();
+        }
       },
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         excludeFromSemantics: true,
         onHorizontalDragStart: (details) => _startX = details.globalPosition.dx,
         onHorizontalDragEnd: (details) {
-          final fromLeadingEdge = _startX <= 32;
-          final opened = details.globalPosition.dx - _startX >= 56;
-          if (fromLeadingEdge && opened) {
+          final distance = details.globalPosition.dx - _startX;
+          if ((_startX <= 32 && distance >= 56) || distance <= -56) {
             Scaffold.of(context).openDrawer();
           }
         },

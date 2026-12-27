@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import 'chat_image.dart';
-import 'glass.dart';
+import 'overlays.dart';
 import 'message_files.dart';
 import '../agentmate_sessions.dart';
 import 'language.dart';
@@ -202,68 +202,22 @@ class MessageActions extends StatelessWidget {
     Future<String> Function()? readText, {
     List<MessageMenuAction> actions = const [],
   }) async {
-    final overlay =
-        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
-    final frame = context.findRenderObject()! as RenderBox;
-    final bounds =
-        frame.localToGlobal(Offset.zero, ancestor: overlay) & frame.size;
-    final media = MediaQuery.of(context);
-    final theme = Theme.of(context);
-    final choice = await showGeneralDialog<Object>(
-      context: context,
-      useRootNavigator: false,
-      barrierDismissible: true,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black.withValues(alpha: .16),
-      transitionDuration: const Duration(milliseconds: 150),
-      pageBuilder: (dialog, _, _) {
-        final close = Navigator.of(dialog).pop;
-        return CustomSingleChildLayout(
-          delegate: _MessageMenuLayout(
-            bounds,
-            media.padding,
-            media.viewInsets.bottom,
-          ),
-          child: Theme(
-            data: theme,
-            child: AgmaGlass(
-              radius: 24,
-              child: Material(
-                type: MaterialType.transparency,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final action in actions)
-                        ListTile(
-                          leading: Icon(action.icon),
-                          title: Text(action.label),
-                          onTap: () => close(action),
-                        ),
-                      if (readText != null) ...[
-                        ListTile(
-                          leading: const Icon(Icons.content_copy_outlined),
-                          title: Text(
-                            context.agmaText('复制整条消息', 'Copy entire message'),
-                          ),
-                          onTap: () => close(true),
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.text_fields_rounded),
-                          title: Text(context.agmaText('选择文字', 'Select text')),
-                          onTap: () => close(false),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
+    final choice = await showAgmaMenu<Object>(context, [
+      for (final action in actions)
+        AgmaAction(action, action.icon, action.label),
+      if (readText != null) ...[
+        AgmaAction(
+          true,
+          Icons.content_copy_outlined,
+          context.agmaText('复制整条消息', 'Copy entire message'),
+        ),
+        AgmaAction(
+          false,
+          Icons.text_fields_rounded,
+          context.agmaText('选择文字', 'Select text'),
+        ),
+      ],
+    ]);
     if (!context.mounted || choice == null) return;
     if (choice is MessageMenuAction) {
       choice.onSelected();
@@ -293,7 +247,7 @@ class MessageActions extends StatelessWidget {
         }
         return;
       }
-      await showModalBottomSheet<void>(
+      await showAgmaSheet<void>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
@@ -330,71 +284,22 @@ class MessageActions extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<bool>(
+  Widget build(BuildContext context) => AgmaPopupButton<bool>(
     tooltip: context.agmaText('消息操作', 'Message actions'),
-    iconSize: 17,
-    padding: EdgeInsets.zero,
-    style: compact
-        ? IconButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            padding: EdgeInsets.zero,
-          )
-        : null,
-    icon: Icon(
-      Icons.content_copy_outlined,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
+    icon: Icons.content_copy_outlined,
+    size: 17,
     onSelected: (copy) => _perform(context, copy, readText),
-    itemBuilder: (_) => [
-      PopupMenuItem(
-        value: true,
-        child: Text(context.agmaText('复制整条消息', 'Copy entire message')),
+    actions: [
+      AgmaAction(
+        true,
+        Icons.content_copy_outlined,
+        context.agmaText('复制整条消息', 'Copy entire message'),
       ),
-      PopupMenuItem(
-        value: false,
-        child: Text(context.agmaText('选择文字', 'Select text')),
+      AgmaAction(
+        false,
+        Icons.text_fields_rounded,
+        context.agmaText('选择文字', 'Select text'),
       ),
     ],
   );
-}
-
-/// Prefer the space below the bubble, moving above it when the keyboard is open.
-class _MessageMenuLayout extends SingleChildLayoutDelegate {
-  const _MessageMenuLayout(this.anchor, this.padding, this.keyboard);
-
-  final Rect anchor;
-  final EdgeInsets padding;
-  final double keyboard;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
-    final available = constraints.deflate(
-      padding + EdgeInsets.fromLTRB(12, 12, 12, keyboard + 12),
-    );
-    return BoxConstraints.tightFor(
-      width: available.maxWidth.clamp(0, 240).toDouble(),
-    ).copyWith(maxHeight: available.maxHeight);
-  }
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    final left = padding.left + 12;
-    final right = size.width - padding.right - 12 - childSize.width;
-    final top = padding.top + 12;
-    final bottom =
-        size.height - padding.bottom - keyboard - 12 - childSize.height;
-    final below = anchor.bottom + 8;
-    final above = anchor.top - childSize.height - 8;
-    final y = below > bottom && above >= top ? above : below;
-    return Offset(
-      (anchor.right - childSize.width).clamp(left, right < left ? left : right),
-      y.clamp(top, bottom < top ? top : bottom),
-    );
-  }
-
-  @override
-  bool shouldRelayout(_MessageMenuLayout oldDelegate) =>
-      oldDelegate.anchor != anchor ||
-      oldDelegate.padding != padding ||
-      oldDelegate.keyboard != keyboard;
 }
