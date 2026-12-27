@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'overlays.dart';
@@ -7,6 +9,45 @@ import 'glass.dart';
 import 'language.dart';
 import 'lists.dart';
 import 'menu.dart';
+
+/// Keep the bottom inset inside the scroll extent. An outer SafeArea would
+/// cut a partially visible card off at a fixed line above the home indicator.
+class AgmaDirectoryList extends StatelessWidget {
+  const AgmaDirectoryList({
+    super.key,
+    required this.children,
+    this.padding = const EdgeInsets.fromLTRB(20, 8, 20, 24),
+    this.hasFooter = false,
+  });
+
+  final List<Widget> children;
+  final EdgeInsets padding;
+  final bool hasFooter;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final inset = hasFooter || media.viewInsets.bottom > 0
+        ? 0.0
+        : math.max(media.padding.bottom, media.systemGestureInsets.bottom);
+    final list = ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: padding.copyWith(bottom: padding.bottom + inset),
+      children: children,
+    );
+    if (inset == 0 || media.highContrast) return list;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: const [Colors.white, Colors.transparent],
+        stops: [(1 - inset / bounds.height).clamp(0.0, 1.0), 1],
+      ).createShader(bounds),
+      child: list,
+    );
+  }
+}
 
 class ConnectionsPage extends StatelessWidget {
   const ConnectionsPage({
@@ -49,16 +90,13 @@ class ConnectionsPage extends StatelessWidget {
     ),
     body: AgmaMenuSwipe(
       enabled: drawer != null,
+      reserveBottom: false,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: RefreshIndicator(
             onRefresh: onRefresh,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-              children: sections,
-            ),
+            child: AgmaDirectoryList(children: sections),
           ),
         ),
       ),
@@ -152,6 +190,7 @@ class ProjectDirectoryPage extends StatelessWidget {
       ),
       body: AgmaMenuSwipe(
         enabled: drawer != null,
+        reserveBottom: footer != null,
         child: Column(
           children: [
             Expanded(
@@ -159,8 +198,8 @@ class ProjectDirectoryPage extends StatelessWidget {
                 triggerMode: RefreshIndicatorTriggerMode.anywhere,
                 onRefresh: onRefresh,
                 child: Builder(
-                  builder: (context) => ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
+                  builder: (context) => AgmaDirectoryList(
+                    hasFooter: footer != null,
                     padding: EdgeInsets.fromLTRB(
                       16,
                       MediaQuery.paddingOf(context).top + 4,

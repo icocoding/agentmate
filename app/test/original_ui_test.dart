@@ -567,7 +567,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(tester.getBottomLeft(find.byType(ListView)).dy, 802);
+    final list = find.byType(ListView);
+    expect(tester.getBottomLeft(list).dy, 844);
+    expect(tester.widget<ListView>(list).padding!.vertical, greaterThan(42));
+    await tester.drag(list, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(find.widgetWithText(ListTile, 'Project 39')).dy,
+      778,
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectDirectoryPage(

@@ -14,10 +14,15 @@ class AgmaMenuButton extends StatelessWidget {
 }
 
 class AgmaMenuSwipe extends StatefulWidget {
-  const AgmaMenuSwipe({super.key, required this.child, this.enabled = true});
+  const AgmaMenuSwipe({
+    super.key,
+    required this.child,
+    this.enabled = true,
+    this.reserveBottom = true,
+  });
 
   final Widget child;
-  final bool enabled;
+  final bool enabled, reserveBottom;
 
   @override
   State<AgmaMenuSwipe> createState() => _AgmaMenuSwipeState();
@@ -31,8 +36,9 @@ class _AgmaMenuSwipeState extends State<AgmaMenuSwipe> {
     final media = MediaQuery.of(context);
     final body = SafeArea(
       top: false,
+      bottom: widget.reserveBottom,
       minimum: EdgeInsets.only(
-        bottom: media.viewInsets.bottom == 0
+        bottom: widget.reserveBottom && media.viewInsets.bottom == 0
             ? media.systemGestureInsets.bottom
             : 0,
       ),
