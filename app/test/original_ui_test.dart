@@ -675,13 +675,17 @@ void main() {
       tester.widget<TextButton>(button).style!.backgroundColor!.resolve({}),
       Colors.transparent,
     );
-    expect(tester.getBottomLeft(list).dy, 844);
+    expect(tester.getBottomLeft(list).dy, bounds.top);
+    await tester.drag(list, const Offset(0, -280));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(button), bounds);
+    expect(tester.getBottomLeft(list).dy, bounds.top);
     await tester.drag(list, const Offset(0, -3000));
     await tester.pumpAndSettle();
     expect(tester.getRect(button), bounds);
     expect(
       tester.getBottomLeft(find.widgetWithText(ListTile, 'Thread 39')).dy,
-      lessThan(bounds.top),
+      lessThanOrEqualTo(bounds.top - 16),
     );
   });
 
