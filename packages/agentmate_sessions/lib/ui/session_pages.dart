@@ -18,13 +18,11 @@ class AgmaDirectoryList extends StatelessWidget {
     required this.children,
     this.padding = const EdgeInsets.fromLTRB(20, 8, 20, 24),
     this.hasFooter = false,
-    this.fadeAboveAction = false,
   });
 
   final List<Widget> children;
   final EdgeInsets padding;
   final bool hasFooter;
-  final bool fadeAboveAction;
 
   @override
   Widget build(BuildContext context) {
@@ -32,22 +30,10 @@ class AgmaDirectoryList extends StatelessWidget {
     final inset = hasFooter || media.viewInsets.bottom > 0
         ? 0.0
         : math.max(media.padding.bottom, media.systemGestureInsets.bottom);
-    final list = ListView(
+    return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: padding.copyWith(bottom: padding.bottom + inset),
       children: children,
-    );
-    final fade = fadeAboveAction ? 16.0 : inset;
-    if (fade == 0 || media.highContrast) return list;
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) => LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: const [Colors.white, Colors.transparent],
-        stops: [(1 - fade / bounds.height).clamp(0.0, 1.0), 1],
-      ).createShader(bounds),
-      child: list,
     );
   }
 }
@@ -173,6 +159,12 @@ class ProjectDirectoryPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final action = footer;
     final floating = action is StartConversationButton && action.floats;
+    final hasFooter = action != null && !floating;
+    final media = MediaQuery.of(context);
+    final bottom = media.viewInsets.bottom > 0
+        ? 0.0
+        : math.max(media.padding.bottom, media.systemGestureInsets.bottom);
+    const actionGap = 12.0;
     final leading = drawer != null
         ? const AgmaMenuButton()
         : ModalRoute.of(context)?.impliesAppBarDismissal == true
@@ -195,42 +187,51 @@ class ProjectDirectoryPage extends StatelessWidget {
       ),
       body: AgmaMenuSwipe(
         enabled: drawer != null,
-        reserveBottom: action != null,
-        child: Column(
+        reserveBottom: hasFooter,
+        child: Stack(
           children: [
-            Expanded(
-              child: RefreshIndicator(
-                triggerMode: RefreshIndicatorTriggerMode.anywhere,
-                onRefresh: onRefresh,
-                child: Builder(
-                  builder: (context) => AgmaDirectoryList(
-                    hasFooter: action != null,
-                    fadeAboveAction: floating,
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      MediaQuery.paddingOf(context).top + 4,
-                      16,
-                      floating
-                          ? 16
-                          : action == null
-                          ? 24
-                          : 8,
+            Column(
+              children: [
+                Expanded(
+                  child: RefreshIndicator(
+                    triggerMode: RefreshIndicatorTriggerMode.anywhere,
+                    onRefresh: onRefresh,
+                    child: Builder(
+                      builder: (context) => AgmaDirectoryList(
+                        hasFooter: hasFooter,
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          MediaQuery.paddingOf(context).top + 4,
+                          16,
+                          floating
+                              ? StartConversationButton.height + 2 * actionGap
+                              : hasFooter
+                              ? 8
+                              : 24,
+                        ),
+                        children: rows,
+                      ),
                     ),
-                    children: rows,
+                  ),
+                ),
+                if (hasFooter) action,
+              ],
+            ),
+            if (floating)
+              Align(
+                alignment: AlignmentDirectional.bottomEnd,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    start: 16,
+                    end: 16,
+                    bottom: bottom + actionGap,
+                  ),
+                  child: SizedBox(
+                    height: StartConversationButton.height,
+                    child: action,
                   ),
                 ),
               ),
-            ),
-            if (floating)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: action,
-                ),
-              )
-            else
-              ?action,
           ],
         ),
       ),

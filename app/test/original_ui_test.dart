@@ -675,17 +675,22 @@ void main() {
       tester.widget<TextButton>(button).style!.backgroundColor!.resolve({}),
       Colors.transparent,
     );
-    expect(tester.getBottomLeft(list).dy, bounds.top);
-    await tester.drag(list, const Offset(0, -280));
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(tester.getBottomLeft(list).dy, 844);
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable))
+        .position;
+    await tester.dragFrom(Offset(48, bounds.center.dy), const Offset(0, -280));
     await tester.pumpAndSettle();
+    expect(position.pixels, greaterThan(0));
     expect(tester.getRect(button), bounds);
-    expect(tester.getBottomLeft(list).dy, bounds.top);
+    expect(tester.getBottomLeft(list).dy, 844);
     await tester.drag(list, const Offset(0, -3000));
     await tester.pumpAndSettle();
     expect(tester.getRect(button), bounds);
     expect(
       tester.getBottomLeft(find.widgetWithText(ListTile, 'Thread 39')).dy,
-      lessThanOrEqualTo(bounds.top - 16),
+      bounds.top - 12,
     );
   });
 
