@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'chat_style.dart';
-import 'glass.dart';
 import 'language.dart';
 
 class ConversationSettingsRow extends StatelessWidget {
@@ -68,13 +67,7 @@ class ConversationSettingsRow extends StatelessWidget {
     }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: AgmaGlass(
-        radius: 22,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: _controls(context, includeAttachment: false),
-        ),
-      ),
+      child: _controls(context, includeAttachment: false),
     );
   }
 

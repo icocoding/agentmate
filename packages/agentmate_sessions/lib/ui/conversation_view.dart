@@ -2,8 +2,7 @@ import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 
-import 'glass.dart';
-import 'bottom_navigation.dart';
+import 'workspace.dart';
 
 import 'language.dart';
 import 'thread_watch.dart' show watchConversationLabel;
@@ -36,23 +35,15 @@ class ConversationPage extends StatelessWidget {
     required this.history,
     this.beforeHistory = const [],
     this.afterHistory = const [],
-    this.onWatch,
-    this.hasActivity = false,
   });
 
   final Widget title, history;
   final List<Widget> actions, beforeHistory, afterHistory;
-  final VoidCallback? onWatch;
-  final bool hasActivity;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Theme.of(context).colorScheme.surface,
-    bottomNavigationBar: AgmaBottomNavigation(
-      selected: AgmaDestination.workspace,
-      onWatch: onWatch,
-      hasActivity: hasActivity,
-    ),
+
     appBar: AppBar(
       toolbarHeight: MediaQuery.textScalerOf(context).scale(14) >= 20
           ? 208
@@ -62,21 +53,15 @@ class ConversationPage extends StatelessWidget {
       leading: ModalRoute.of(context)?.impliesAppBarDismissal == true
           ? const Padding(
               padding: EdgeInsetsDirectional.only(start: 12),
-              child: Center(child: AgmaGlass(child: BackButton())),
+              child: BackButton(),
             )
           : null,
       scrolledUnderElevation: 0,
       titleSpacing: ModalRoute.of(context)?.impliesAppBarDismissal == true
           ? 10
           : 20,
-      title: title,
-      actions: [
-        for (final action in actions)
-          if (action is ConversationActions)
-            Center(child: AgmaGlass(child: action))
-          else
-            action,
-      ],
+      title: AgmaWorkspaceTitle(child: title),
+      actions: actions,
     ),
     body: SafeArea(
       top: false,

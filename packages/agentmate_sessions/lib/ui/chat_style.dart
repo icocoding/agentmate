@@ -74,7 +74,7 @@ class ComposerFrame extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: AgmaGlass(
-        radius: 28,
+        radius: 17,
         child: Column(mainAxisSize: MainAxisSize.min, children: children),
       ),
     );

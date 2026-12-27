@@ -642,13 +642,7 @@ class _DirectConnectionsState extends State<DirectConnections>
   void open(LanDevice device, ui.GatewayConnection source) =>
       Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (_) => Projects(
-            store,
-            client,
-            device,
-            source,
-            onWatch: source.kind == 'local-codex' ? openWatchedFor : null,
-          ),
+          builder: (_) => Projects(store, client, device, source),
         ),
       );
 
@@ -932,10 +926,8 @@ class Projects extends StatefulWidget {
     this.client,
     this.device,
     this.source, {
-    this.onWatch,
     super.key,
   });
-  final ValueChanged<LanTransport>? onWatch;
   final LocalState store;
   final LanClient client;
   final LanDevice device;
@@ -991,9 +983,6 @@ class _ProjectsState extends State<Projects> {
           transport,
           project,
           sourceLabel: widget.source.label,
-          onWatch: widget.onWatch == null
-              ? null
-              : () => widget.onWatch!(transport),
         ),
       ),
     );
@@ -1012,9 +1001,6 @@ class _ProjectsState extends State<Projects> {
         sections.putIfAbsent(project.section, () => []).add(project);
       }
       return ui.ProjectDirectoryPage(
-        onWatch: current == null || widget.onWatch == null
-            ? null
-            : () => widget.onWatch!(current.$1),
         title: ui.ProjectTitle(
           widget.source.label,
           loading: loading,
@@ -1111,9 +1097,7 @@ class Threads extends StatefulWidget {
     this.project, {
     super.key,
     this.sourceLabel,
-    this.onWatch,
   });
-  final VoidCallback? onWatch;
   final LocalState store;
   final LanTransport transport;
   final SessionProject project;
@@ -1160,7 +1144,7 @@ class _ThreadsState extends State<Threads> {
           widget.project,
           thread,
           sourceLabel: widget.sourceLabel,
-          onWatch: widget.onWatch,
+
           canCreate: canCreate,
         ),
       ),
@@ -1185,7 +1169,6 @@ class _ThreadsState extends State<Threads> {
       final loading = snapshot.connectionState != ConnectionState.done;
       final canCreate = !loading && (snapshot.data?.canCreate ?? false);
       return ui.ProjectDirectoryPage(
-        onWatch: widget.onWatch,
         title: ui.ProjectTitle(
           widget.project.title,
           loading: loading,
@@ -1267,10 +1250,8 @@ class Conversation extends StatefulWidget {
     this.initialThread, {
     this.sourceLabel,
     this.canCreate,
-    this.onWatch,
     super.key,
   });
-  final VoidCallback? onWatch;
   final LocalState store;
   final LanTransport transport;
   final SessionProject project;
@@ -1497,12 +1478,36 @@ class _ConversationState extends State<Conversation> {
         if (first || earlier) older = result['older_cursor'] as String?;
         if (!quiet) failure = null;
       });
+      if (first) _rememberConversation(remote);
     } catch (error) {
       if (mounted && !quiet) setState(() => failure = error);
     } finally {
       reading = false;
       if (mounted) traceRevision.value++;
     }
+  }
+
+  void _rememberConversation(SessionThread selected) {
+    final page = widget;
+    final device = page.transport.device;
+    final key = page.store.key(device, page.project.id, selected.id);
+    ui.AgmaWorkspace.of(context)?.remember(
+      context,
+      id: (page.store, device.proxyID, page.project.id, selected.id),
+      title: selected.title,
+      source: [device.label, page.project.title].join(' · '),
+      available: () => page.store.devices.any(
+        (saved) => saved.token == device.token && saved.origin == device.origin,
+      ),
+      hasDraft: () => page.store.drafts[key]?.isNotEmpty == true,
+      reopen: (_) => Conversation(
+        page.store,
+        page.transport,
+        page.project,
+        selected,
+        sourceLabel: page.sourceLabel,
+      ),
+    );
   }
 
   Future<void> saveDraft(String value) async {
@@ -2765,11 +2770,6 @@ class _ConversationState extends State<Conversation> {
             },
           );
     return ui.ConversationPage(
-      onWatch: widget.onWatch,
-      hasActivity:
-          unread ||
-          interactionCount > 0 ||
-          (watch?.rows.any((item) => item.status == 'approval') ?? false),
       title: ui.ConversationTitle(
         selected.title,
         [
