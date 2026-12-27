@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'glass.dart';
+
 class _AgmaPageTransitions extends PageTransitionsBuilder {
   const _AgmaPageTransitions(this.platform);
 
@@ -15,8 +17,12 @@ class _AgmaPageTransitions extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    // Pages share one backdrop. Hand off their content at the same point
-    // in both directions, keeping native interactive back gestures intact.
+    // During an interactive swipe, both pages are visible. Each moving page
+    // must paint its own opaque surface over the page underneath.
+    if (platform is CupertinoPageTransitionsBuilder) {
+      child = ClipRect(child: agmaBackdrop(context, child));
+    }
+    // Hand off content at the same point in both directions for tap navigation.
     final interactive = route.navigator?.userGestureInProgress ?? false;
     if (!interactive && !route.fullscreenDialog) {
       child = FadeTransition(

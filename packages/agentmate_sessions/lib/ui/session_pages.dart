@@ -173,7 +173,6 @@ class ProjectDirectoryPage extends StatelessWidget {
     return Scaffold(
       drawer: drawer,
 
-      extendBodyBehindAppBar: true,
       appBar: AppBar(
         flexibleSpace: const AgmaToolbarSurface(),
         toolbarHeight: MediaQuery.textScalerOf(context).scale(14) >= 20
@@ -201,7 +200,7 @@ class ProjectDirectoryPage extends StatelessWidget {
                         hasFooter: hasFooter,
                         padding: EdgeInsets.fromLTRB(
                           16,
-                          MediaQuery.paddingOf(context).top + 4,
+                          4,
                           16,
                           floating
                               ? StartConversationButton.height + 2 * actionGap

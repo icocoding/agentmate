@@ -601,6 +601,27 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        final swipe = await tester.startGesture(const Offset(2, 220));
+        await swipe.moveBy(const Offset(160, 0));
+        await tester.pump();
+        await swipe.moveBy(const Offset(100, 0));
+        await tester.pump();
+        expect(navigator.currentState!.userGestureInProgress, isTrue);
+        final surfaces = tester.widgetList<DecoratedBox>(
+          find.ancestor(
+            of: find.text('Detail'),
+            matching: find.byType(DecoratedBox),
+          ),
+        );
+        expect(
+          surfaces.any((surface) {
+            final decoration = surface.decoration;
+            return decoration is BoxDecoration && decoration.color?.a == 1;
+          }),
+          isTrue,
+        );
+        await swipe.cancel();
+        await tester.pumpAndSettle();
         await tester.flingFrom(
           const Offset(4, 220),
           const Offset(600, 0),
@@ -634,6 +655,10 @@ void main() {
     await tester.pumpAndSettle();
     final list = find.byType(ListView);
     expect(tester.getBottomLeft(list).dy, 844);
+    expect(
+      tester.getTopLeft(list).dy,
+      tester.getBottomLeft(find.byType(AppBar)).dy,
+    );
     expect(tester.widget<ListView>(list).padding!.vertical, greaterThan(42));
     await tester.drag(list, const Offset(0, -3000));
     await tester.pumpAndSettle();
