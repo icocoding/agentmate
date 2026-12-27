@@ -18,11 +18,13 @@ class AgmaDirectoryList extends StatelessWidget {
     required this.children,
     this.padding = const EdgeInsets.fromLTRB(20, 8, 20, 24),
     this.hasFooter = false,
+    this.floatingHeight = 0,
   });
 
   final List<Widget> children;
   final EdgeInsets padding;
   final bool hasFooter;
+  final double floatingHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -32,17 +34,23 @@ class AgmaDirectoryList extends StatelessWidget {
         : math.max(media.padding.bottom, media.systemGestureInsets.bottom);
     final list = ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: padding.copyWith(bottom: padding.bottom + inset),
+      padding: padding.copyWith(
+        bottom: padding.bottom + inset + floatingHeight,
+      ),
       children: children,
     );
     if (inset == 0 || media.highContrast) return list;
+    final fade = inset + floatingHeight;
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (bounds) => LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: const [Colors.white, Colors.transparent],
-        stops: [(1 - inset / bounds.height).clamp(0.0, 1.0), 1],
+        stops: [
+          (1 - fade / bounds.height).clamp(0.0, 1.0),
+          (1 - floatingHeight / bounds.height).clamp(0.0, 1.0),
+        ],
       ).createShader(bounds),
       child: list,
     );
@@ -168,6 +176,14 @@ class ProjectDirectoryPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final action = footer;
+    final floating = action is StartConversationButton && action.floats;
+    final hasFooter = action != null && !floating;
+    final media = MediaQuery.of(context);
+    final bottom = math.max(
+      media.padding.bottom,
+      media.systemGestureInsets.bottom,
+    );
     final leading = drawer != null
         ? const AgmaMenuButton()
         : ModalRoute.of(context)?.impliesAppBarDismissal == true
@@ -190,28 +206,50 @@ class ProjectDirectoryPage extends StatelessWidget {
       ),
       body: AgmaMenuSwipe(
         enabled: drawer != null,
-        reserveBottom: footer != null,
-        child: Column(
+        reserveBottom: hasFooter,
+        child: Stack(
           children: [
-            Expanded(
-              child: RefreshIndicator(
-                triggerMode: RefreshIndicatorTriggerMode.anywhere,
-                onRefresh: onRefresh,
-                child: Builder(
-                  builder: (context) => AgmaDirectoryList(
-                    hasFooter: footer != null,
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      MediaQuery.paddingOf(context).top + 4,
-                      16,
-                      footer == null ? 24 : 8,
+            Column(
+              children: [
+                Expanded(
+                  child: RefreshIndicator(
+                    triggerMode: RefreshIndicatorTriggerMode.anywhere,
+                    onRefresh: onRefresh,
+                    child: Builder(
+                      builder: (context) => AgmaDirectoryList(
+                        hasFooter: hasFooter,
+                        floatingHeight: floating
+                            ? StartConversationButton.height
+                            : 0,
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          MediaQuery.paddingOf(context).top + 4,
+                          16,
+                          hasFooter ? 8 : 24,
+                        ),
+                        children: rows,
+                      ),
                     ),
-                    children: rows,
+                  ),
+                ),
+                if (hasFooter) action,
+              ],
+            ),
+            if (floating)
+              Align(
+                alignment: AlignmentDirectional.bottomEnd,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    end: 16,
+                    start: 16,
+                    bottom: bottom + 12,
+                  ),
+                  child: SizedBox(
+                    height: StartConversationButton.height,
+                    child: action,
                   ),
                 ),
               ),
-            ),
-            ?footer,
           ],
         ),
       ),

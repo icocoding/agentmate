@@ -164,41 +164,41 @@ class StartConversationButton extends StatelessWidget {
   final bool pending;
   final String? unavailable;
 
+  bool get floats => onPressed != null || unavailable == null;
+  static const height = 52.0;
+
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FilledButton.icon(
-          onPressed: onPressed,
-          style: FilledButton.styleFrom(
-            elevation: 3,
-            shadowColor: Theme.of(context).colorScheme.primary
-                .withValues(alpha: .4),
-            minimumSize: const Size.fromHeight(52),
-            shape: const StadiumBorder(),
-          ),
-          icon: const Icon(Icons.add_comment_outlined),
-          label: Text(
-            pending
-                ? context.agmaText('查看新会话请求', 'View new conversation request')
-                : context.agmaText('开启新会话', 'New conversation'),
-          ),
-        ),
-        if (onPressed == null && unavailable != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-            child: Text(
-              unavailable!,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final button = TextButton.icon(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, height),
+        backgroundColor: Colors.transparent,
+        textStyle: theme.textTheme.titleMedium,
+      ),
+      icon: const Icon(Icons.edit_square, size: 22),
+      label: Text(
+        pending
+            ? context.agmaText('查看新会话请求', 'View new conversation request')
+            : context.agmaText('开启新会话', 'New conversation'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+    if (floats) return button;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          button,
+          Text(unavailable!, style: theme.textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
 }
 
 class ConnectionSection extends StatelessWidget {

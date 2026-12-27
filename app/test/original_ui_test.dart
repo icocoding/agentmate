@@ -589,6 +589,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getBottomLeft(find.byWidget(footer)).dy, 802);
     expect(tester.getBottomLeft(find.byType(ListView)).dy, 642);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProjectDirectoryPage(
+          title: const Text('Conversations'),
+          onRefresh: () async {},
+          rows: List.generate(40, (i) => ListTile(title: Text('Thread $i'))),
+          footer: StartConversationButton(onPressed: () {}, pending: false),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final button = find.byType(TextButton);
+    final bounds = tester.getRect(button);
+    expect(bounds.bottom, 790);
+    expect(bounds.right, 374);
+    expect(bounds.height, greaterThanOrEqualTo(48));
+    expect(
+      tester.widget<TextButton>(button).style!.backgroundColor!.resolve({}),
+      Colors.transparent,
+    );
+    expect(tester.getBottomLeft(list).dy, 844);
+    await tester.drag(list, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(button), bounds);
+    expect(
+      tester.getBottomLeft(find.widgetWithText(ListTile, 'Thread 39')).dy,
+      lessThan(bounds.top),
+    );
   });
 
   testWidgets('new conversation uses the latest Proxy permission', (
