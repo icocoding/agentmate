@@ -548,6 +548,71 @@ void main() {
     expect(copied, '${MessagePresentationTransport.body}\nreport.txt');
   });
 
+  testWidgets('page content and loading state take turns during navigation', (
+    tester,
+  ) async {
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: agmaTheme(Brightness.light).copyWith(platform: platform),
+          home: const Scaffold(body: Text('Projects')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      navigator.currentState!.push<void>(
+        MaterialPageRoute(
+          builder: (_) => const Scaffold(body: LinearProgressIndicator()),
+        ),
+      );
+      await tester.pump();
+      final old = find.text('Projects');
+      final loading = find.byType(LinearProgressIndicator);
+      bool visible(Finder content) {
+        final fades = tester.widgetList<FadeTransition>(
+          find.ancestor(of: content, matching: find.byType(FadeTransition)),
+        );
+        expect(fades.length, greaterThanOrEqualTo(2));
+        return fades.every((fade) => fade.opacity.value > 0);
+      }
+
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(visible(old), isTrue);
+      expect(visible(loading), isFalse);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(visible(old), isFalse);
+      expect(visible(loading), isTrue);
+      await tester.pump(const Duration(milliseconds: 250));
+      navigator.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(visible(old), isFalse);
+      expect(visible(loading), isTrue);
+      await tester.pump(const Duration(milliseconds: 210));
+      expect(visible(old), isTrue);
+      expect(visible(loading), isFalse);
+      await tester.pumpAndSettle();
+      expect(old, findsOneWidget);
+      if (platform == TargetPlatform.iOS) {
+        navigator.currentState!.push<void>(
+          MaterialPageRoute(
+            builder: (_) => const Scaffold(body: Text('Detail')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.flingFrom(
+          const Offset(4, 220),
+          const Offset(600, 0),
+          1500,
+        );
+        await tester.pumpAndSettle();
+        expect(old, findsOneWidget);
+        expect(find.text('Detail'), findsNothing);
+      }
+    }
+  });
+
   testWidgets('directory and footer stop above the system gesture area', (
     tester,
   ) async {

@@ -1,5 +1,47 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+class _AgmaPageTransitions extends PageTransitionsBuilder {
+  const _AgmaPageTransitions(this.platform);
+
+  final PageTransitionsBuilder platform;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    // Pages share one backdrop. Hand off their content at the same point
+    // in both directions, keeping native interactive back gestures intact.
+    final interactive = route.navigator?.userGestureInProgress ?? false;
+    if (!interactive && !route.fullscreenDialog) {
+      child = FadeTransition(
+        opacity: secondaryAnimation
+            .drive(
+              CurveTween(curve: const Interval(0, .3, curve: Curves.easeOut)),
+            )
+            .drive(Tween(begin: 1.0, end: 0.0)),
+        child: FadeTransition(
+          opacity: animation.drive(
+            CurveTween(curve: const Interval(.3, .65, curve: Curves.easeOut)),
+          ),
+          child: child,
+        ),
+      );
+    }
+    return platform.buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
+  }
+}
 
 ThemeData agmaTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
@@ -39,6 +81,16 @@ ThemeData agmaTheme(Brightness brightness) {
   final field = OutlineInputBorder(borderRadius: BorderRadius.circular(16));
   return base.copyWith(
     scaffoldBackgroundColor: Colors.transparent,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.iOS: _AgmaPageTransitions(
+          CupertinoPageTransitionsBuilder(),
+        ),
+        TargetPlatform.android: _AgmaPageTransitions(
+          PredictiveBackPageTransitionsBuilder(),
+        ),
+      },
+    ),
     splashFactory: InkRipple.splashFactory,
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(minimumSize: const Size.square(44)),
