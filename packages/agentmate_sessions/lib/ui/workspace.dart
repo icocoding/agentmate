@@ -175,6 +175,8 @@ class _WorkspacePanelState extends State<_WorkspacePanel> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                   child: CupertinoSearchTextField(
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: const Icon(Icons.cancel_rounded),
                     placeholder: context.agmaText(
                       '搜索会话或项目',
                       'Search conversations or projects',
