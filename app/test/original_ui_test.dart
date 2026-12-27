@@ -548,6 +548,41 @@ void main() {
     expect(copied, '${MessagePresentationTransport.body}\nreport.txt');
   });
 
+  testWidgets('directory and footer stop above the system gesture area', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.systemGestureInsets = const FakeViewPadding(bottom: 42);
+    addTearDown(tester.view.reset);
+    const footer = SizedBox(height: 160, key: ValueKey('footer'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProjectDirectoryPage(
+          title: const Text('Projects'),
+          onRefresh: () async {},
+          rows: List.generate(40, (i) => ListTile(title: Text('Project $i'))),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.byType(ListView)).dy, 802);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProjectDirectoryPage(
+          title: const Text('Projects'),
+          onRefresh: () async {},
+          rows: List.generate(40, (i) => ListTile(title: Text('Project $i'))),
+          footer: footer,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.byWidget(footer)).dy, 802);
+    expect(tester.getBottomLeft(find.byType(ListView)).dy, 642);
+  });
+
   testWidgets('new conversation uses the latest Proxy permission', (
     tester,
   ) async {

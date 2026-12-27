@@ -23,29 +23,34 @@ Future<T?> showAgmaSheet<T>({
   barrierColor: _scrim,
   elevation: 0,
   shape: const RoundedRectangleBorder(),
-  builder: (context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-    child: AgmaGlass(
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (showDragHandle)
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.onSurface
-                        .withValues(alpha: .24),
-                    borderRadius: BorderRadius.circular(2),
+  builder: (context) => SafeArea(
+    top: false,
+    left: false,
+    right: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: AgmaGlass(
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showDragHandle)
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.onSurface
+                          .withValues(alpha: .24),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-            Flexible(child: Builder(builder: builder)),
-          ],
+              Flexible(child: Builder(builder: builder)),
+            ],
+          ),
         ),
       ),
     ),

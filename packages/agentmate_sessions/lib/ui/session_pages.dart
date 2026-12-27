@@ -49,18 +49,15 @@ class ConnectionsPage extends StatelessWidget {
     ),
     body: AgmaMenuSwipe(
       enabled: drawer != null,
-      child: SafeArea(
-        top: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: RefreshIndicator(
-              onRefresh: onRefresh,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                children: sections,
-              ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: RefreshIndicator(
+            onRefresh: onRefresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              children: sections,
             ),
           ),
         ),
@@ -155,31 +152,27 @@ class ProjectDirectoryPage extends StatelessWidget {
       ),
       body: AgmaMenuSwipe(
         enabled: drawer != null,
-        child: Stack(
+        child: Column(
           children: [
-            RefreshIndicator(
-              triggerMode: RefreshIndicatorTriggerMode.anywhere,
-              onRefresh: onRefresh,
-              child: Builder(
-                builder: (context) => ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    MediaQuery.paddingOf(context).top + 4,
-                    16,
-                    footer == null
-                        ? 24
-                        : 124 *
-                              MediaQuery.textScalerOf(context)
-                                  .scale(1)
-                                  .clamp(1.0, 1.8),
+            Expanded(
+              child: RefreshIndicator(
+                triggerMode: RefreshIndicatorTriggerMode.anywhere,
+                onRefresh: onRefresh,
+                child: Builder(
+                  builder: (context) => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      MediaQuery.paddingOf(context).top + 4,
+                      16,
+                      footer == null ? 24 : 8,
+                    ),
+                    children: rows,
                   ),
-                  children: rows,
                 ),
               ),
             ),
-            if (footer != null)
-              Positioned(left: 0, right: 0, bottom: 0, child: footer!),
+            ?footer,
           ],
         ),
       ),

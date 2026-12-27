@@ -28,7 +28,17 @@ class _AgmaMenuSwipeState extends State<AgmaMenuSwipe> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled) return widget.child;
+    final media = MediaQuery.of(context);
+    final body = SafeArea(
+      top: false,
+      minimum: EdgeInsets.only(
+        bottom: media.viewInsets.bottom == 0
+            ? media.systemGestureInsets.bottom
+            : 0,
+      ),
+      child: widget.child,
+    );
+    if (!widget.enabled) return body;
 
     final handlesAndroidBack =
         Theme.of(context).platform == TargetPlatform.android &&
@@ -57,7 +67,7 @@ class _AgmaMenuSwipeState extends State<AgmaMenuSwipe> {
             Scaffold.of(context).openDrawer();
           }
         },
-        child: widget.child,
+        child: body,
       ),
     );
   }
