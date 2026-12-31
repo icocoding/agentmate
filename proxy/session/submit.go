@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 
 	"github.com/icocoding/agentmate/proxy/codex"
 )
@@ -11,6 +12,9 @@ func (e *Engine) submit(ctx context.Context, device string, permissions *map[str
 	key := device + "/" + op.ID
 	create := op.Method == "threads.create"
 	nativeGrant := e.readGrant(ctx, permissions, p)
+	if !create && e.desktopHandoffs.Status(p.Thread) == "opening" {
+		return Reject("THREAD_BUSY", "会话正在交接给 Codex Desktop")
+	}
 	if !create {
 		if !nativeGrant.Send || p.Project == "" || p.Project != nativeGrant.Project || p.Project == unassigned {
 			return forbidden()
@@ -19,6 +23,11 @@ func (e *Engine) submit(ctx context.Context, device string, permissions *map[str
 	grant := e.grant(permissions, p.Project, true)
 	if (create && !grant.Create) || (!create && !grant.Send) {
 		return forbidden()
+	}
+	project, _ := e.project(p.Project)
+	local := e.desktopQueue != nil && !project.Native.Remote && runtime.GOOS == "darwin"
+	if p.ExecutionHost != "" && (!local || op.Method == "messages.steer" || (p.ExecutionHost != "proxy" && p.ExecutionHost != "desktop")) {
+		return Reject("BAD_REQUEST", "这个会话不支持选择执行端")
 	}
 	body, _ := json.Marshal(p)
 	digest := Fingerprint(append([]byte(op.Method+"\n"), body...))
@@ -98,6 +107,10 @@ func (e *Engine) submit(ctx context.Context, device string, permissions *map[str
 		return Reject("HOST_ERROR", "电脑无法保存请求回执")
 	}
 	var state, turn string
+	desktop := p.ExecutionHost == "desktop"
+	if !create && local && codex.ExecutionHost(native) == "desktop" {
+		desktop = false
+	}
 	var err error
 	if create {
 		project, _ := e.project(p.Project)
@@ -119,7 +132,20 @@ func (e *Engine) submit(ctx context.Context, device string, permissions *map[str
 			if p.Effort != "" {
 				parameters["effort"] = p.Effort
 			}
-			turn, err = codex.StartTurn(ctx, e.host.Call, parameters)
+			if desktop {
+				native, err = codex.Read(ctx, e.host.Call, thread)
+				if err == nil {
+					err = codex.SetQueueSettings(ctx, e.host.Call, native, "", p.Effort, codex.ChatPermission{})
+				}
+				if err == nil && p.Text == "" {
+					p.Text = "Agma"
+				}
+				if err == nil {
+					err = e.host.SendDesktop(ctx, &e.desktopHandoffs, native, row.NativeRequest, input, p.Text)
+				}
+			} else {
+				turn, err = codex.StartTurn(ctx, e.host.Call, parameters)
+			}
 			state = "submitted"
 		}
 	} else if op.Method == "messages.steer" {
@@ -128,14 +154,25 @@ func (e *Engine) submit(ctx context.Context, device string, permissions *map[str
 		if err == nil {
 			turn = p.Turn
 		}
-	} else if p.Model != "" || p.Effort != "" || p.Permission != "" {
-		state = "submitted"
-		turn, err = codex.StartConfiguredInput(ctx, e.host.Call, native, row.NativeRequest, input, p.Model, p.Effort, permission)
 	} else {
-		state, turn, err = codex.QueueInputOrStart(ctx, e.host.Call, native, row.NativeRequest, input)
+		state = "queued"
+		if p.Model != "" || p.Effort != "" || p.Permission != "" {
+			err = codex.SetQueueSettings(ctx, e.host.Call, native, p.Model, p.Effort, permission)
+		}
+		if err == nil {
+			if local && codex.ExecutionHost(native) == "desktop" {
+				err = codex.Enqueue(ctx, e.host.Call, native.ID, row.NativeRequest, input)
+			} else if desktop {
+				err = e.host.SendDesktop(ctx, &e.desktopHandoffs, native, row.NativeRequest, input, "")
+			} else {
+				err = codex.Queue(ctx, e.host.Call, native.ID, row.NativeRequest, input)
+			}
+		}
 	}
 	row.Turn = turn
-	if err == nil {
+	if err == nil && desktop {
+		row.Receipt.Error = Reject("DESKTOP_OPENING", "正在交接给 Codex Desktop").Error
+	} else if err == nil {
 		row.Receipt.State = state
 	} else {
 		row.Receipt.Error = hostFailure(err).Error
@@ -186,6 +223,23 @@ func (e *Engine) recover(ctx context.Context, key string, row record, permission
 	}
 	if row.DesktopSteerTurn != "" {
 		return e.resolveDesktopQueue(ctx, key, row)
+	}
+	if row.Receipt.Error != nil && row.Receipt.Error.Code == "DESKTOP_OPENING" {
+		switch e.desktopHandoffs.Delivery(row.Receipt.ThreadID, row.NativeRequest) {
+		case "opening":
+			return success(row.Receipt)
+		case "opened":
+			row.Receipt.State = "queued"
+			row.Receipt.Error = nil
+		case "failed", "busy", "timeout":
+			row.Receipt.State = "failed"
+			row.Receipt.Error = Reject("DESKTOP_UNAVAILABLE", "Desktop 未接手，请重试").Error
+		default:
+			row.Receipt.Error = Reject("RECOVERY_UNCERTAIN", "请核对原会话的消息状态").Error
+		}
+		if e.persist(key, row) != nil {
+			return success(e.records[key].Receipt)
+		}
 	}
 	switch row.Receipt.State {
 	case "uncertain", "submitted", "queued", "steered":

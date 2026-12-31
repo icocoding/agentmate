@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
+import 'glass.dart';
+
 import '../agentmate_sessions.dart';
 import 'conversation_view.dart';
 import 'language.dart';
@@ -72,6 +76,8 @@ class _ConversationTraceListState extends State<ConversationTraceList> {
   void _queue(ConversationTraceRecord row) {
     if (widget.read == null ||
         row.role != 'activity' ||
+        row.activity?.kind == 'reasoning' ||
+        row.activity?.status == 'inProgress' ||
         row.turn == null ||
         _details.containsKey(row.id) ||
         _failed.contains(row.id)) {
@@ -150,6 +156,7 @@ class _ConversationTraceListState extends State<ConversationTraceList> {
           final failed = status == 'failed' || status == 'declined';
           final retry = _failed.contains(row.id);
           final icon = switch (activity?.kind) {
+            'reasoning' => Icons.psychology_outlined,
             'command' => Icons.terminal_rounded,
             'read' => Icons.description_outlined,
             'web_search' => Icons.travel_explore_outlined,
@@ -200,7 +207,7 @@ class _ConversationTraceListState extends State<ConversationTraceList> {
               }
             },
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
               child: Row(
                 children: [
                   Icon(
@@ -255,7 +262,7 @@ class _ConversationTraceListState extends State<ConversationTraceList> {
     int? ms,
   ) {
     final full = row.truncated ? widget.readFull(row.id) : null;
-    showModalBottomSheet<void>(
+    showAgmaSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -328,7 +335,10 @@ class ConversationTracePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.agmaText('轨迹', 'Trace'))),
+    appBar: AppBar(
+      flexibleSpace: const AgmaToolbarSurface(),
+      title: Text(context.agmaText('轨迹', 'Trace')),
+    ),
     body: SafeArea(top: false, child: body),
   );
 }

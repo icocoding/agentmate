@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import 'chat_image.dart';
+import 'overlays.dart';
 import 'message_files.dart';
 import '../agentmate_sessions.dart';
 import 'language.dart';
@@ -70,15 +71,13 @@ class MessageBody extends StatelessWidget {
     final colors = theme.colorScheme;
     final foreground = isOwnMessage
         ? colors.onPrimaryContainer
-        : isProgress
-        ? colors.onSurfaceVariant
         : colors.onSurface;
     final body = theme.textTheme.bodyLarge!.copyWith(
       color: foreground,
       height: isOwnMessage
           ? 1.52
           : isProgress
-          ? 1.36
+          ? 1.26
           : 1.58,
     );
     final detail = theme.textTheme.bodyMedium!.copyWith(color: foreground);
@@ -141,7 +140,7 @@ class MessageBody extends StatelessWidget {
           h6: detail.copyWith(fontWeight: FontWeight.w700),
           listBullet: body,
           listIndent: 20,
-          blockSpacing: isProgress ? 5 : 8,
+          blockSpacing: isProgress ? 3 : 8,
           blockquoteDecoration: BoxDecoration(
             border: Border(left: BorderSide(color: colors.outline, width: 3)),
             color: colors.surfaceContainer,
@@ -201,36 +200,22 @@ class MessageActions extends StatelessWidget {
     Future<String> Function()? readText, {
     List<MessageMenuAction> actions = const [],
   }) async {
-    final choice = await showModalBottomSheet<Object>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final action in actions)
-              ListTile(
-                leading: Icon(action.icon),
-                title: Text(action.label),
-                onTap: () => Navigator.pop(context, action),
-              ),
-            if (readText != null) ...[
-              ListTile(
-                leading: const Icon(Icons.content_copy_outlined),
-                title: Text(context.agmaText('复制整条消息', 'Copy entire message')),
-                onTap: () => Navigator.pop(context, true),
-              ),
-              ListTile(
-                leading: const Icon(Icons.text_fields_rounded),
-                title: Text(context.agmaText('选择文字', 'Select text')),
-                onTap: () => Navigator.pop(context, false),
-              ),
-            ],
-          ],
+    final choice = await showAgmaMenu<Object>(context, [
+      for (final action in actions)
+        AgmaAction(action, action.icon, action.label),
+      if (readText != null) ...[
+        AgmaAction(
+          true,
+          Icons.content_copy_outlined,
+          context.agmaText('复制整条消息', 'Copy entire message'),
         ),
-      ),
-    );
+        AgmaAction(
+          false,
+          Icons.text_fields_rounded,
+          context.agmaText('选择文字', 'Select text'),
+        ),
+      ],
+    ]);
     if (!context.mounted || choice == null) return;
     if (choice is MessageMenuAction) {
       choice.onSelected();
@@ -260,7 +245,7 @@ class MessageActions extends StatelessWidget {
         }
         return;
       }
-      await showModalBottomSheet<void>(
+      await showAgmaSheet<void>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
@@ -297,30 +282,9 @@ class MessageActions extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<bool>(
+  Widget build(BuildContext context) => IconButton(
     tooltip: context.agmaText('消息操作', 'Message actions'),
-    iconSize: 17,
-    padding: EdgeInsets.zero,
-    style: compact
-        ? IconButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            padding: EdgeInsets.zero,
-          )
-        : null,
-    icon: Icon(
-      Icons.content_copy_outlined,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-    onSelected: (copy) => _perform(context, copy, readText),
-    itemBuilder: (_) => [
-      PopupMenuItem(
-        value: true,
-        child: Text(context.agmaText('复制整条消息', 'Copy entire message')),
-      ),
-      PopupMenuItem(
-        value: false,
-        child: Text(context.agmaText('选择文字', 'Select text')),
-      ),
-    ],
+    icon: Icon(Icons.more_horiz_rounded, size: compact ? 19 : 22),
+    onPressed: () => show(context, readText),
   );
 }

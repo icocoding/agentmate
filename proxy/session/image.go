@@ -44,6 +44,9 @@ func (e *Engine) messageImage(ctx context.Context, grants *map[string]Grant, p p
 	entry := entries[itemID]
 	_, _, attachments := messageContent(entry)
 	sources := nativeImages(entry.Item, attachments)
+	if entry.Item.Type == "imageView" {
+		sources = entry.Item.PreviewSources()
+	}
 	if *p.ImageIndex >= len(sources) {
 		return unavailable
 	}

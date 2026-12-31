@@ -27,6 +27,8 @@ type cliSource struct {
 func (s *cliSource) close() {
 	if s.engine != nil {
 		s.engine.Close()
+	}
+	if s.state != nil {
 		s.state.Close()
 	}
 }
@@ -115,7 +117,18 @@ func (e *Engine) openCLI(ctx context.Context, profile connection.Profile, scope 
 	if err != nil || ctx.Err() != nil {
 		return nil
 	}
-	state, err := localstate.Open(filepath.Join(e.state.Path, "lan-cli", scope))
+	path := filepath.Join(e.state.Path, "lan-cli", scope)
+	if e.observing {
+		// The dispatch engine owns the directory lock. Read its atomic ledger
+		// without acquiring a second writer lock or creating state on disk.
+		engine, err := Open(&localstate.Dir{Path: path}, Config{}, e.cursorKey+"/cli/"+scope)
+		if err != nil {
+			return nil
+		}
+		engine.host = *client
+		return &cliSource{engine: engine, profile: profile}
+	}
+	state, err := localstate.Open(path)
 	if err != nil {
 		return nil
 	}
@@ -154,6 +167,8 @@ func (e *Engine) dispatchCLI(ctx context.Context, device string, permissions *ma
 	}
 
 	switch op.Method {
+	case "threads.open_desktop", "threads.desktop_status":
+		return Reject("DESKTOP_UNAVAILABLE", "请在此会话所在的电脑打开 Codex Desktop"), true
 	case "project.files.list", "project.files.read":
 		thread := source.engine.readGrant(ctx, permissions, p)
 		if !thread.Read || thread.Project != projectID {

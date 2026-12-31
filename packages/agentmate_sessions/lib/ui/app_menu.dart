@@ -1,6 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import 'overlays.dart';
+
+import 'glass.dart';
+
 import 'package:flutter/services.dart';
 
 import '../agentmate_sessions.dart';
@@ -80,6 +85,7 @@ class _AgmaAppMenuState extends State<AgmaAppMenu> {
       MaterialPageRoute(
         builder: (context) => Scaffold(
           appBar: AppBar(
+            flexibleSpace: const AgmaToolbarSurface(),
             title: Text(
               system
                   ? context.agmaText('系统信息', 'System information')
@@ -154,10 +160,7 @@ class _AgmaAppMenuState extends State<AgmaAppMenu> {
                           : _developer,
                     ),
                     if (license case final license?)
-                      _detail(
-                        context.agmaText('许可证', 'License'),
-                        license,
-                      ),
+                      _detail(context.agmaText('许可证', 'License'), license),
                     if (externalLink case final link?)
                       ListTile(
                         title: Text(context.agmaText('源代码', 'Source code')),
@@ -247,7 +250,7 @@ class _AgmaAppMenuState extends State<AgmaAppMenu> {
       '无法保存语言设置。',
       'Could not save the language setting.',
     );
-    final selected = await showDialog<Locale>(
+    final selected = await showAgmaDialog<Locale>(
       context: context,
       builder: (context) => SimpleDialog(
         title: Text(context.agmaText('语言', 'Language')),
@@ -281,72 +284,107 @@ class _AgmaAppMenuState extends State<AgmaAppMenu> {
   @override
   Widget build(BuildContext context) => Drawer(
     semanticLabel: context.agmaText('Agma 菜单', 'Agma menu'),
-    child: TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 220),
-      curve: Curves.easeOut,
-      builder: (context, opacity, child) =>
-          Opacity(opacity: opacity, alwaysIncludeSemantics: true, child: child),
-      child: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          children: [
-            FutureBuilder<Map<String, String>>(
-              future: _info,
-              builder: (context, snapshot) => ListTile(
-                leading: widget.logo,
-                title: Text(
-                  widget.title,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                subtitle: switch (snapshot.data?['version']) {
-                  final version? => Text(
-                    (context.agmaUsesChinese
-                        ? '版本 $version'
-                        : 'Version $version'),
+    elevation: 0,
+    backgroundColor: Colors.transparent,
+    surfaceTintColor: Colors.transparent,
+    child: SafeArea(
+      minimum: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: AgmaGlass(
+          radius: 28,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            builder: (context, opacity, child) => Opacity(
+              opacity: opacity,
+              alwaysIncludeSemantics: true,
+              child: child,
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+                children: [
+                  FutureBuilder<Map<String, String>>(
+                    future: _info,
+                    builder: (context, snapshot) => ListTile(
+                      contentPadding: const EdgeInsetsDirectional.only(
+                        start: 8,
+                      ),
+                      leading: widget.logo,
+                      trailing: IconButton(
+                        tooltip: context.agmaText('关闭菜单', 'Close menu'),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                      title: Text(
+                        widget.title,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      subtitle: switch (snapshot.data?['version']) {
+                        final version? => Text(
+                          (context.agmaUsesChinese
+                              ? '版本 $version'
+                              : 'Version $version'),
+                        ),
+                        null => null,
+                      },
+                    ),
                   ),
-                  null => null,
-                },
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                    child: Divider(),
+                  ),
+                  for (final item in [
+                    ...widget.items,
+                    AgmaMenuItem(
+                      icon: Icons.info_outline_rounded,
+                      title: context.agmaText('系统信息', 'System information'),
+                      onSelected: () => _showDetails(system: true),
+                    ),
+                    AgmaMenuItem(
+                      icon: Icons.badge_outlined,
+                      title: context.agmaText('关于 Agma', 'About Agma'),
+                      onSelected: () => _showDetails(system: false),
+                    ),
+                    if (widget.externalLink case final link?)
+                      AgmaMenuItem(
+                        icon: link.icon,
+                        title: link.title,
+                        onSelected: () => _openLink(link.uri),
+                      ),
+                    if (AgmaLanguageScope.maybeOf(context)?.language
+                        case final language?)
+                      AgmaMenuItem(
+                        icon: Icons.language_rounded,
+                        title: context.agmaText('语言', 'Language'),
+                        onSelected: () => _changeLanguage(language),
+                      ),
+                  ])
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                      ),
+                      minLeadingWidth: 24,
+                      horizontalTitleGap: 12,
+                      leading: Icon(item.icon, size: 22),
+                      title: Text(item.title),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        item.onSelected();
+                      },
+                    ),
+                ],
               ),
             ),
-            const Divider(),
-            for (final item in [
-              ...widget.items,
-              AgmaMenuItem(
-                icon: Icons.info_outline_rounded,
-                title: context.agmaText('系统信息', 'System information'),
-                onSelected: () => _showDetails(system: true),
-              ),
-              AgmaMenuItem(
-                icon: Icons.badge_outlined,
-                title: context.agmaText('关于 Agma', 'About Agma'),
-                onSelected: () => _showDetails(system: false),
-              ),
-              if (widget.externalLink case final link?)
-                AgmaMenuItem(
-                  icon: link.icon,
-                  title: link.title,
-                  onSelected: () => _openLink(link.uri),
-                ),
-              if (AgmaLanguageScope.maybeOf(context)?.language
-                  case final language?)
-                AgmaMenuItem(
-                  icon: Icons.language_rounded,
-                  title: context.agmaText('语言', 'Language'),
-                  onSelected: () => _changeLanguage(language),
-                ),
-            ])
-              ListTile(
-                leading: Icon(item.icon),
-                title: Text(item.title),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  item.onSelected();
-                },
-              ),
-          ],
+          ),
         ),
       ),
     ),

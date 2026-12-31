@@ -2,6 +2,7 @@ package codex
 
 import (
 	"context"
+	"errors"
 	"maps"
 )
 
@@ -53,7 +54,21 @@ func StartTurn(ctx context.Context, call Call, params map[string]any) (string, e
 	return response.Turn.ID, err
 }
 
+var ErrQueueUnsupported = errors.New("Codex does not support the native queue")
+
 func Queue(ctx context.Context, call Call, thread, request string, input []map[string]any) error {
+	if err := Enqueue(ctx, call, thread, request, input); err != nil {
+		return err
+	}
+	// The host accepted this request. A failed wake-up must never cause a
+	// second submission, including when another process owns the writer.
+	startIdleQueue(ctx, call, thread)
+	return nil
+}
+
+// Enqueue asks the current writer to execute the message without loading
+// a stored thread into the Proxy's App Server.
+func Enqueue(ctx context.Context, call Call, thread, request string, input []map[string]any) error {
 	var response struct {
 		Submission struct {
 			ID       string `json:"id"`
@@ -63,8 +78,14 @@ func Queue(ctx context.Context, call Call, thread, request string, input []map[s
 	err := call(ctx, "thread/queue/add", map[string]any{
 		"threadId": thread, "clientUserMessageId": request, "input": input,
 	}, &response)
-	if err == nil && (response.Submission.ID == "" || response.Submission.ClientID != request) {
-		err = ErrUncertain
+	if Unsupported(err) {
+		return ErrQueueUnsupported
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if response.Submission.ID == "" || response.Submission.ClientID != request {
+		return ErrUncertain
+	}
+	return nil
 }

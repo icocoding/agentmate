@@ -50,6 +50,34 @@ func SettledActivity(status string) bool {
 	}
 }
 
+// A desktop snapshot can include timings without a public reasoning summary.
+// Never substitute content or claim a completion before an end is observed.
+func (item Item) Timeline(summary bool, started, completed *int64) *TimelineActivity {
+	if item.Type != "reasoning" {
+		return item.Activity(summary)
+	}
+	if item.Status == "inProgress" || (started != nil && completed == nil && item.Status == "") {
+		return nil
+	}
+	preview := item.SummaryPreview()
+	duration := item.Duration
+	if duration != nil && *duration < 0 {
+		duration = nil
+	}
+	if started != nil && completed != nil && *started >= 0 && *completed >= *started {
+		ms := *completed - *started
+		duration = &ms
+	}
+	if preview == "" && duration == nil && completed == nil {
+		return nil
+	}
+	status := item.Status
+	if status == "" {
+		status = "completed"
+	}
+	return &TimelineActivity{Kind: "reasoning", Status: status, Preview: preview, Duration: duration}
+}
+
 func (item Item) Activity(summary bool) *TimelineActivity {
 	kind, status := "tool", item.Status
 	switch item.Type {

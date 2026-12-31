@@ -31,6 +31,7 @@ type InteractionQuestion struct {
 type Interaction struct {
 	ID           string                `json:"id"`
 	Kind         string                `json:"kind"`
+	Tool         string                `json:"tool,omitempty"`
 	OneShot      bool                  `json:"one_shot,omitempty"`
 	Reason       string                `json:"reason,omitempty"`
 	Detail       string                `json:"detail,omitempty"`
@@ -142,6 +143,10 @@ func (r *InteractionQueue) Observe(id json.RawMessage, method string, rawParams 
 		thread: params.Thread, turn: params.Turn, order: time.Now().UnixNano()}
 	complete := true
 	switch method {
+	case "mcpServer/elicitation/request":
+		if !request.mcpToolApproval(rawParams) {
+			return
+		}
 	case "item/commandExecution/requestApproval":
 		request.Kind, request.Detail = "command", params.Command
 		if request.Detail == "" {
@@ -181,7 +186,7 @@ func (r *InteractionQueue) Observe(id json.RawMessage, method string, rawParams 
 	default:
 		return
 	}
-	if request.Kind != "questions" {
+	if request.Kind != "questions" && request.Kind != "mcp_tool" && request.Kind != "codex_master" {
 		request.Detail = strings.TrimSpace(request.Detail)
 		reviewable := complete && request.Detail != "" && FitJSONString(request.Detail, 10*1024) == request.Detail
 		if !reviewable && request.Detail != "" {
@@ -192,6 +197,9 @@ func (r *InteractionQueue) Observe(id json.RawMessage, method string, rawParams 
 				continue
 			}
 			if request.Kind == "permissions" && option == "cancel" {
+				continue
+			}
+			if request.Kind == "computer_use" && option == "cancel" {
 				continue
 			}
 			if params.Decisions != nil && !slices.ContainsFunc(params.Decisions, func(decision json.RawMessage) bool {
@@ -247,6 +255,13 @@ func (a Interaction) response(decision string, provided map[string]string) (any,
 	}
 	if len(provided) != 0 || !slices.Contains(a.Options, decision) {
 		return nil, false
+	}
+	if a.Kind == "computer_use" || a.Kind == "codex_master" {
+		response := map[string]any{"action": decision}
+		if decision == "accept" {
+			response["content"] = map[string]any{}
+		}
+		return response, true
 	}
 	if a.Kind == "permissions" {
 		granted := json.RawMessage(`{}`)

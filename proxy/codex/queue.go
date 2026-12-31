@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 )
 
 type QueueEntry struct {
@@ -22,24 +23,31 @@ type QueuePage struct {
 	Next string       `json:"nextCursor"`
 }
 
-// StartIdleQueue starts the paused queue head when the thread is not running.
+// startIdleQueue starts the paused queue head when the thread is not running.
 // An interrupt can leave later phone messages queued until this start.
-func StartIdleQueue(ctx context.Context, call Call, thread string) {
+func startIdleQueue(ctx context.Context, call Call, thread string) {
 	current, err := Read(ctx, call, thread)
 	if err != nil || current.Status.Type == "active" {
 		return
 	}
 	if current.Status.Type == "notLoaded" {
-		var resumed struct{}
+		if ExecutionHost(current) == "desktop" {
+			return
+		}
+		var resumed struct{ Thread Thread }
 		if err := call(ctx, "thread/resume", map[string]any{"threadId": thread, "excludeTurns": true}, &resumed); err != nil {
 			return
 		}
-		current, err = Read(ctx, call, thread)
-		if err != nil || current.Status.Type == "active" {
+		if resumed.Thread.ID != thread || resumed.Thread.CWD != current.CWD {
 			return
 		}
+		current, err = Read(ctx, call, thread)
 	}
-	page, err := ReadQueue(ctx, call, thread, "")
+	if err != nil || current.Status.Type != "idle" {
+		return
+	}
+	var page QueuePage
+	err = call(ctx, "thread/queue/list", map[string]any{"threadId": thread, "limit": 1}, &page)
 	if err != nil || len(page.Data) == 0 || page.Data[0].ID == "" {
 		return
 	}
@@ -103,4 +111,55 @@ func Steer(ctx context.Context, call Call, thread, turn, request string, input [
 		err = ErrUncertain
 	}
 	return response.TurnID, err
+}
+
+// PreviewText is only for locating an existing Desktop row. Desktop owns the
+// entire submission, including images. Never recreate its input from this text.
+func (q QueueEntry) PreviewText() string {
+	var text string
+	for _, raw := range q.Input {
+		var part struct{ Type, Text string }
+		if json.Unmarshal(raw, &part) != nil {
+			return ""
+		}
+		switch part.Type {
+		case "text":
+			if text != "" {
+				return ""
+			}
+			text = part.Text
+		case "image", "localImage":
+		default:
+			return ""
+		}
+	}
+	return text
+}
+
+// SteerQueued preserves every native input part and the original client ID.
+// Acknowledgement by the expected turn must precede removal from the queue.
+func SteerQueued(ctx context.Context, call Call, thread, turn string, q QueueEntry) error {
+	if q.ClientID == "" || q.ID == "" || len(q.Input) == 0 || turn == "" {
+		return errors.New("missing queued input")
+	}
+	var response struct {
+		TurnID string `json:"turnId"`
+	}
+	err := call(ctx, "turn/steer", map[string]any{
+		"threadId": thread, "expectedTurnId": turn, "clientUserMessageId": q.ClientID, "input": q.Input,
+	}, &response)
+	if err != nil {
+		return err
+	}
+	if response.TurnID != turn {
+		return ErrUncertain
+	}
+	return nil
+}
+
+// RemoveSteeredQueueEntry is safe to retry after a lost acknowledgement.
+// Never remove a different queue entry or retry the actual steer here.
+func RemoveSteeredQueueEntry(ctx context.Context, call Call, thread, id string) error {
+	var response struct{ Deleted bool }
+	return call(ctx, "thread/queue/delete", map[string]any{"threadId": thread, "queuedSubmissionId": id}, &response)
 }

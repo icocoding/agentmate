@@ -107,7 +107,27 @@ func (e *Engine) manageQueue(ctx context.Context, device string, grants *map[str
 			editable = editable && len(text) <= MaxMessageTextBytes && !strings.Contains(text, "手机附件（项目路径）")
 			if p.Request != "" && p.Request == request {
 				if p.Decision == "steer" {
-					return e.steerDesktopQueued(ctx, key, row, thread, p.Turn, text, editable)
+					if thread.Status.Type == "active" {
+						if active != p.Turn {
+							return Reject("TURN_CHANGED", "执行轮次已变化，原消息仍在队列")
+						}
+						row.DesktopSteerTurn, row.SteerQueueID = p.Turn, item.ID
+						if err := e.persist(key, row); err != nil {
+							return Reject("HOST_ERROR", "无法保存引导请求")
+						}
+						if err := codex.SteerQueued(ctx, e.host.Call, thread.ID, p.Turn, item); err != nil {
+							if codex.UnknownOutcome(err) {
+								return desktopQueuePending()
+							}
+							row.DesktopSteerTurn, row.SteerQueueID = "", ""
+							if saveErr := e.persist(key, row); saveErr != nil {
+								return desktopQueuePending()
+							}
+							return hostFailure(err)
+						}
+						return e.confirmQueueSteer(ctx, key, row)
+					}
+					return e.steerDesktopQueued(ctx, key, row, thread, p.Turn, item.PreviewText())
 				}
 				return e.changeQueue(ctx, key, row, p, item, text, editable)
 			}
@@ -129,7 +149,7 @@ func (e *Engine) manageQueue(ctx context.Context, device string, grants *map[str
 				files = append(files, entry["name"])
 			}
 			row := queueRow{RequestID: request, Text: clip(shown, MaxMessageTextBytes), CanEdit: editable, Files: files}
-			if editable && e.desktopQueue != nil && thread.Status.Type == "notLoaded" && thread.Originator == "Codex Desktop" {
+			if strings.TrimSpace(item.PreviewText()) != "" && e.desktopQueue != nil && thread.Status.Type == "notLoaded" && thread.Originator == "Codex Desktop" {
 				if desktopTurn == nil {
 					status, turn := e.desktopQueue(ctx, thread, "", "")
 					if status != "active" {

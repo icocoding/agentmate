@@ -1,0 +1,110 @@
+.tasks-page header div, .tasks-page main { width: min(100% - 40px, 1180px); }
+.tasks-console h1 { margin: 0; font-size: 1.25rem; }
+.tasks-updated, .tasks-lead { margin: 0; }
+.tasks-lead { margin-top: 8px; }
+.tasks-attention {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff1d5;
+  color: #68440a;
+}
+.tasks-attention.is-clear { background: #e4f7ef; color: #08664b; }
+.tasks-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin: 16px 0 18px;
+}
+.tasks-filter {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #c9d1e2;
+  border-radius: 7px;
+  background: white;
+  color: #243354;
+  font: inherit;
+  font-weight: 600;
+}
+.tasks-filter span { font-variant-numeric: tabular-nums; }
+.tasks-filter.is-active { color: white; background: var(--accent); border-color: var(--accent); }
+.tasks-filter:hover { background: #f5f7fc; }
+.tasks-filter.is-active:hover { background: #2835b5; }
+.tasks-search { display: grid; gap: 4px; margin-left: auto; min-width: min(100%, 16rem); }
+.tasks-search span { color: var(--muted); font-size: .8125rem; }
+.tasks-search input {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #c9d1e2;
+  border-radius: 7px;
+  font: inherit;
+}
+.tasks-console, .tasks-layout, .tasks-layout .panel, .task-group, #task-list, #task-detail { min-width: 0; }
+.tasks-layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 14px; }
+.tasks-layout .panel { overflow: hidden; }
+.tasks-layout .panel + .panel { margin-top: 0; }
+.task-group + .task-group { margin-top: 16px; }
+.task-group-title {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: .8125rem;
+  font-weight: 650;
+}
+.task-row, .receipt-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+.task-row > div, .receipt-row > div { min-width: 0; flex: 1; overflow: hidden; }
+.task-row .status, .receipt-row .status, .task-row > .status { flex-shrink: 0; }
+.task-row:first-of-type, .receipt-row:first-child { border-top: 0; padding-top: 8px; }
+.task-row h3, .receipt-row h3 { margin: 0; font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
+.task-row small, .receipt-row small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.task-now {
+  margin: 4px 0 0;
+  max-width: 100%;
+  color: #243354;
+  font-size: .875rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tasks-filter, .tasks-filter:hover { background: white; color: #243354; }
+.tasks-filter.is-active, .tasks-filter.is-active:hover { color: white; background: var(--accent); }
+.task-row.is-selected { background: #f5f7fc; margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: 8px; }
+.task-detail-title { margin: 0 0 12px; color: #111b4c; font-weight: 650; overflow-wrap: anywhere; }
+.task-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 0 0 14px; }
+.task-meta div { min-width: 0; }
+.task-meta dt { color: var(--muted); font-size: .8125rem; }
+.task-meta dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.task-now-box { margin: 0 0 8px; padding: 10px 12px; border-radius: 8px; background: #f5f7fc; }
+.task-now-box small { color: var(--muted); }
+.task-now-box p { margin: 4px 0 0; color: #111b4c; overflow-wrap: anywhere; }
+.task-events { list-style: none; margin: 16px 0 0; padding: 0; }
+.task-events li { min-width: 0; padding: 10px 0; border-top: 1px solid var(--line); }
+.task-events p { margin: 6px 0 0; color: #243354; overflow-wrap: anywhere; }
+.task-events code, .receipt-row code {
+  display: block;
+  margin-top: 6px;
+  color: #243354;
+  font: .8125rem/1.45 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.receipt-row.is-alert h3 { color: #68440a; }
+.status.danger { color: #8d273f; background: #fdecef; }
+@media (max-width: 800px) {
+  .tasks-layout, .task-meta { grid-template-columns: minmax(0, 1fr); }
+  .tasks-search { margin-left: 0; width: 100%; }
+}
+@media (max-width: 400px) {
+  .tasks-page header div, .tasks-page main { width: calc(100% - 24px); }
+}

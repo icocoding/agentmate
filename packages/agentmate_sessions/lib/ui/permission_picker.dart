@@ -1,53 +1,129 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import '../agentmate_sessions.dart';
 import 'language.dart';
+
+/// Observed session access is display-only. A draft for the next turn must
+/// never become an override simply because history was loaded.
+enum SessionAccess {
+  full,
+  workspace,
+  readOnly,
+  custom,
+  unknown;
+
+  static SessionAccess fromWire(Object? value) => switch (value) {
+    'full' || 'danger-full-access' || 'full-access' || 'unrestricted' => full,
+    'workspace-write' || 'request' || 'auto' => workspace,
+    'read-only' => readOnly,
+    'custom' => custom,
+    _ => unknown,
+  };
+
+  String label(BuildContext context) => switch (this) {
+    full => context.agmaText('完全访问', 'Full access'),
+    workspace => context.agmaText('工作区写入', 'Workspace write'),
+    readOnly => context.agmaText('只读', 'Read only'),
+    custom => context.agmaText('自定义', 'Custom'),
+    unknown => context.agmaText('会话权限未确认', 'Session permissions unverified'),
+  };
+}
 
 class CompactPermissionButton extends StatelessWidget {
   const CompactPermissionButton({
     super.key,
     required this.tooltip,
     required this.onPressed,
-    this.danger = false,
+    this.locked = false,
+    required this.access,
     this.selected = false,
     this.label,
   });
 
   final String tooltip;
   final VoidCallback? onPressed;
-  final bool danger, selected;
+  final SessionAccess access;
+  final bool locked, selected;
   final String? label;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: tooltip,
-      child: TextButton(
-        style: TextButton.styleFrom(
-          foregroundColor: danger
-              ? colors.error
-              : !selected
-              ? colors.onSurfaceVariant
-              : colors.primary,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          minimumSize: const Size(44, 44),
-        ),
+    final danger = !locked && access == SessionAccess.full;
+    final warning = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xffff975d)
+        : const Color(0xffa13c00);
+    return Semantics(
+      value: label ?? access.label(context),
+      child: IconButton(
+        tooltip: tooltip,
+        color: danger
+            ? warning
+            : selected
+            ? colors.primary
+            : colors.onSurface,
+        disabledColor: danger ? warning : null,
         onPressed: onPressed,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.shield_outlined, size: 18),
-            if (label case final text?) ...[
-              const SizedBox(width: 4),
-              Text(text),
-            ],
-            const Icon(Icons.expand_more_rounded, size: 15),
-          ],
-        ),
+        icon: locked || access == SessionAccess.readOnly
+            ? const Icon(Icons.lock_outline, size: 22)
+            : PermissionShield(fullAccess: danger),
       ),
     );
   }
+}
+
+class PermissionShield extends StatelessWidget {
+  const PermissionShield({super.key, required this.fullAccess});
+
+  final bool fullAccess;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size.square(22),
+    painter: _ShieldPainter(
+      IconTheme.of(context).color ?? Theme.of(context).colorScheme.onSurface,
+      fullAccess,
+    ),
+  );
+}
+
+class _ShieldPainter extends CustomPainter {
+  const _ShieldPainter(this.color, this.fullAccess);
+
+  final Color color;
+  final bool fullAccess;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round;
+    final shield = Path()
+      ..moveTo(10.2, 2.5)
+      ..quadraticBezierTo(11, 2.15, 11.8, 2.5)
+      ..lineTo(17, 4.8)
+      ..quadraticBezierTo(18, 5.25, 18, 6.45)
+      ..lineTo(18, 12)
+      ..cubicTo(18, 15.6, 14.8, 18.5, 11.8, 19.5)
+      ..quadraticBezierTo(11, 19.8, 10.2, 19.5)
+      ..cubicTo(7.2, 18.5, 4, 15.6, 4, 12)
+      ..lineTo(4, 6.45)
+      ..quadraticBezierTo(4, 5.25, 5, 4.8)
+      ..close();
+    canvas.drawPath(shield, stroke);
+    if (fullAccess) {
+      canvas.drawLine(const Offset(11, 8), const Offset(11, 11.2), stroke);
+      canvas.drawCircle(const Offset(11, 14.1), 1.2, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ShieldPainter oldDelegate) =>
+      color != oldDelegate.color || fullAccess != oldDelegate.fullAccess;
 }
 
 enum CodexPermission {
@@ -105,16 +181,17 @@ class CodexPermissionPicker extends StatelessWidget {
     this.compact = false,
     this.readOnly = false,
     this.steering = false,
-    this.previous,
+    this.current = SessionAccess.unknown,
   });
 
   final Future<Json> Function() load;
-  final CodexPermission? selected, previous;
+  final CodexPermission? selected;
+  final SessionAccess current;
   final ValueChanged<CodexPermission?>? onChanged;
   final bool creating, readOnly, steering, compact;
 
   Future<void> _open(BuildContext context) async {
-    final result = await showModalBottomSheet<({CodexPermission? mode})>(
+    final result = await showAgmaSheet<({CodexPermission? mode})>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -126,30 +203,37 @@ class CodexPermissionPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mode = selected ?? previous;
+    final mode = selected;
     final colors = Theme.of(context).colorScheme;
-    if (compact && !readOnly && !steering && mode == null) {
+    final tooltip = readOnly
+        ? context.agmaText('此会话为只读', 'This conversation is read only')
+        : steering
+        ? context.agmaText(
+            '引导当前执行时沿用本轮权限',
+            'Steering uses this turn\'s permissions',
+          )
+        : context.agmaText('设置会话权限', 'Set conversation permissions');
+    if (compact) {
       return CompactPermissionButton(
-        tooltip: context.agmaText('设置会话权限', 'Set conversation permissions'),
-        label: context.agmaText('权限', 'Permissions'),
-        danger: mode?.fullAccess == true,
+        tooltip: tooltip,
+        locked: readOnly,
+        label: readOnly
+            ? context.agmaText('只读', 'Read only')
+            : creating
+            ? mode?.label(context)
+            : null,
+        access: creating ? SessionAccess.fromWire(mode?.name) : current,
         selected: selected != null,
-        onPressed: onChanged == null ? null : () => _open(context),
+        onPressed: readOnly || steering || onChanged == null
+            ? null
+            : () => _open(context),
       );
     }
     return Tooltip(
-      message: readOnly
-          ? context.agmaText('此会话为只读', 'This conversation is read only')
-          : steering
-          ? context.agmaText(
-              '引导当前执行时沿用本轮权限',
-              'Steering uses this turn\'s permissions',
-            )
-          : context.agmaText('设置会话权限', 'Set conversation permissions'),
+      message: tooltip,
       child: TextButton.icon(
         style: TextButton.styleFrom(
           visualDensity: VisualDensity.compact,
-          padding: compact ? const EdgeInsets.symmetric(horizontal: 5) : null,
           foregroundColor: mode?.fullAccess == true
               ? colors.error
               : selected == null
@@ -191,13 +275,14 @@ class _PermissionSheetState extends State<_PermissionSheet> {
     return {
       'available': object(reply['available'] ?? <String, dynamic>{}),
       'current': optionalField(reply, 'current'),
+      'scope': reply['scope'],
     };
   }
 
   Future<void> _choose(CodexPermission? mode) async {
     if (mode != null && mode.needsConfirmation) {
       final full = mode.fullAccess;
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showAgmaDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(
@@ -300,18 +385,22 @@ class _PermissionSheetState extends State<_PermissionSheet> {
                   style: TextStyle(color: color),
                 ),
                 subtitle: mode == null
-                    ? (currentLabel == null
-                          ? (picker.previous == null
-                                ? null
-                                : Text(
-                                    (context.agmaUsesChinese
-                                        ? '上次选择 · ${picker.previous!.label(context)}'
-                                        : 'Last selected · ${picker.previous!.label(context)}'),
-                                  ))
+                    ? (currentLabel != null &&
+                              (picker.creating ||
+                                  snapshot.data?['scope'] == 'session')
+                          ? Text(
+                              context.agmaText(
+                                '电脑权限 · $currentLabel',
+                                'Desktop permissions · $currentLabel',
+                              ),
+                            )
+                          : picker.creating
+                          ? null
                           : Text(
-                              (context.agmaUsesChinese
-                                  ? '电脑权限 · $currentLabel'
-                                  : 'Desktop permissions · $currentLabel'),
+                              context.agmaText(
+                                '当前会话 · ${picker.current.label(context)}',
+                                'Current session · ${picker.current.label(context)}',
+                              ),
                             ))
                     : Text(
                         !allowed && ready

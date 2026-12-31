@@ -22,6 +22,11 @@ var lanHTML string
 //go:embed pair.js
 var PairScript string
 
+//go:embed desktop.js
+var DesktopScript string
+
+const DesktopScriptPath = "/assets/desktop.js"
+
 //go:embed connections.html
 var connectionsHTML string
 
@@ -67,13 +72,13 @@ type Device struct {
 }
 
 type DirectPage struct {
-	Brand, CSRF, Label, Endpoint, Error string
-	HostName, HostRemark                string
-	Pending, Invitation                 string
-	QR, Expired, OnSettings             bool
-	ExpiresUnix                         int64
-	Devices                             []Device
-	ShowConnections                     bool
+	Brand, CSRF, Label, Endpoint, Error      string
+	HostName, HostRemark                     string
+	Pending, Invitation                      string
+	QR, Expired, OnSettings, OnTasks, OnChat bool
+	ExpiresUnix                              int64
+	Devices                                  []Device
+	ShowConnections                          bool
 }
 
 var direct = template.Must(template.New("direct").Funcs(template.FuncMap{
@@ -86,15 +91,15 @@ type Workspace struct {
 }
 
 type ConnectionSettings struct {
-	Brand, CSRF, Revision, Error                      string
-	ProjectPage                                       *ProjectPage
-	LANEditor                                         *ConnectionEditor
-	RemoveLANConnection                               bool
-	Status                                            ConnectionStatus
-	Desktop                                           DesktopServices
-	Network                                           LANConnections
-	Pending, Unavailable, ShowConnections, OnSettings bool
-	ACPEnabled                                        bool
+	Brand, CSRF, Revision, Error                                       string
+	ProjectPage                                                        *ProjectPage
+	LANEditor                                                          *ConnectionEditor
+	RemoveLANConnection                                                bool
+	Status                                                             ConnectionStatus
+	Desktop                                                            DesktopServices
+	Network                                                            LANConnections
+	Pending, Unavailable, ShowConnections, OnSettings, OnTasks, OnChat bool
+	ACPEnabled                                                         bool
 }
 
 var settings = template.Must(template.Must(template.Must(direct.Clone()).Funcs(template.FuncMap{

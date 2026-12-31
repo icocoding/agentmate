@@ -23,7 +23,15 @@
 {{end}}
 {{define "desktop-services"}}
 <section class="connection-section" id="desktop-services"{{if .ProxyID}} data-proxy="{{.ProxyID}}"{{end}}>
-  <h2>{{template "machine-icon"}}本机服务</h2>
+  <div class="section-head">
+    <h2>{{template "machine-icon"}}本机服务</h2>
+    {{if .CanRefresh}}
+    <div class="actions">
+      <small role="status" id="desktop-checked">{{if .CheckedAt}}检测于 {{.CheckedAt}}{{end}}{{if .Checking}} 正在检测…{{end}}</small>
+      <button type="button" class="secondary" id="desktop-refresh"{{if .Checking}} disabled{{end}}>更新</button>
+    </div>
+    {{end}}
+  </div>
   <div class="features">{{range .Services}}{{template "service-card" .}}{{end}}</div>
 </section>
 {{end}}

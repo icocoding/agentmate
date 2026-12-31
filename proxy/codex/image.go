@@ -36,6 +36,15 @@ func (i Item) ImageSources() []string {
 	return sources
 }
 
+// PreviewSources also recognizes a viewed image. Keep this separate from
+// ImageSources so viewed images never become user message attachments.
+func (i Item) PreviewSources() []string {
+	if i.Type == "imageView" && fileexport.IsAbsolute(fileexport.CleanRemotePath(i.ImagePath)) {
+		return []string{i.ImagePath}
+	}
+	return i.ImageSources()
+}
+
 // NativeImagePreview reads either embedded image data or a native path.
 // The caller supplies file access scoped to its authorized conversation.
 func NativeImagePreview(source string, readFile func(string, int) []byte) []byte {

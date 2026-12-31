@@ -23,7 +23,9 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -144,6 +146,11 @@ type lanDevice struct {
 }
 
 type lanService struct {
+	bridge         RelayBridge
+	routeAccess    func(string) bool
+	routeEndpoint  func(string, string, []byte)
+	routeRoot      []byte
+	currentOrigin  string
 	mu             sync.Mutex
 	state          *localstate.Dir
 	engine         *session.Engine
@@ -283,23 +290,24 @@ func (s *lanService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	id := s.deviceID(key)
+	temporary := id == "" && s.routeAccess != nil && r.URL.Path == lanV2 && isRouteInvoke(data) && s.routeAccess(key)
+	if temporary {
+		id = "relay:" + key
+	}
 	if id == "" {
 		lanWrite(w, http.StatusUnauthorized, reject("UNAUTHORIZED", "设备未授权"))
 		return
 	}
 	request, cancel := context.WithTimeout(r.Context(), 16*time.Second)
 	defer cancel()
-	if s.catalog != nil {
-		settings, err := s.catalog(request)
-		if err != nil {
-			lanWrite(w, http.StatusOK, reject("HOST_ERROR", "本机连接配置暂不可用"))
-			return
-		}
-		s.engine.ApplyCatalog(settings)
+	if err := s.refreshProjects(request); err != nil {
+		lanWrite(w, http.StatusOK, reject("HOST_ERROR", "本机连接配置暂不可用"))
+		return
 	}
-	_ = s.engine.RefreshDesktopProjects(request)
-	s.engine.RefreshCLI(request)
 	device := s.devices[id]
+	if temporary {
+		device.UseProxyProjects = true
+	}
 	grants := device.Grants
 	if device.UseProxyProjects {
 		configured := map[string]session.Grant{}
@@ -308,8 +316,36 @@ func (s *lanService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		grants = &configured
 	}
-	response := s.engine.DispatchPaired(request, id, grants, r.URL.Path == lanV2, device.UseProxyProjects, data)
+	var response session.Result
+	if s.bridge != nil && r.URL.Path == lanV2 && isBridgeRequest(data) {
+		response = s.bridge(request, s.proxyID, id, s.engine.RelayAccess(grants), data)
+	} else {
+		response = s.engine.DispatchPaired(request, id, grants, r.URL.Path == lanV2, device.UseProxyProjects, data)
+	}
+	if wait, ok := response.Value.(session.Deferred); ok {
+		s.mu.Unlock()
+		func() { defer s.mu.Lock(); response = wait(request) }()
+		if s.deviceID(key) != id {
+			lanWrite(w, http.StatusUnauthorized, reject("UNAUTHORIZED", "设备未授权"))
+			return
+		}
+	}
 	lanWrite(w, http.StatusOK, response)
+}
+
+// Both the paired device and local chat need current grants before dispatch.
+// The caller holds s.mu.
+func (s *lanService) refreshProjects(ctx context.Context) error {
+	if s.catalog != nil {
+		settings, err := s.catalog(ctx)
+		if err != nil {
+			return err
+		}
+		s.engine.ApplyCatalog(settings)
+	}
+	_ = s.engine.RefreshDesktopProjects(ctx)
+	s.engine.RefreshCLI(ctx)
+	return nil
 }
 
 // The caller holds s.mu while consulting or changing pairing state.
@@ -362,6 +398,8 @@ func (s *lanService) device(w http.ResponseWriter, digest string) {
 	defer s.mu.Unlock()
 	if id := s.deviceID(digest); id != "" {
 		lanWrite(w, http.StatusOK, map[string]any{"status": "approved", "proxy_id": s.proxyID, "label": s.hostName(), "remark": s.profile.Remark, "device_id": id, "request_version": 2})
+	} else if s.routeAccess != nil && s.routeAccess(digest) {
+		lanWrite(w, http.StatusOK, map[string]any{"status": "approved", "proxy_id": s.proxyID, "label": s.hostName(), "request_version": 2})
 	} else if s.claim.digest == digest && time.Now().Before(s.claim.expires) {
 		lanWrite(w, http.StatusOK, map[string]string{"status": "pending"})
 	} else {
@@ -462,13 +500,17 @@ func (o *Options) AddFlags(flags *flag.FlagSet) {
 }
 
 type ConsoleOptions struct {
-	Brand, Edition string
-	SettingsURL    string
-	SettingsDevice string
-	SettingsOrigin string
-	SettingsActive func(context.Context) bool
-	LoadCatalog    func(context.Context) (session.CatalogSettings, error)
-	BindCatalog    func(*localstate.Dir) error
+	Bridge           RelayBridge
+	RouteAccess      func(string) bool
+	RouteEndpoint    func(string, string, []byte)
+	ProjectExtension session.ProjectExtension
+	Brand, Edition   string
+	SettingsURL      string
+	SettingsDevice   string
+	SettingsOrigin   string
+	SettingsActive   func(context.Context) bool
+	LoadCatalog      func(context.Context) (session.CatalogSettings, error)
+	BindCatalog      func(*localstate.Dir) error
 }
 
 // Serve runs the shared pairing service with the selected local catalog.
@@ -519,6 +561,7 @@ func Serve(ctx context.Context, o Options, input io.Reader, output io.Writer, co
 		return err
 	}
 	defer engine.Close()
+	engine.Extension = console.ProjectExtension
 	machine := strings.TrimSpace(o.Label)
 	if machine == "" {
 		machine, _ = os.Hostname()
@@ -532,6 +575,10 @@ func Serve(ctx context.Context, o Options, input io.Reader, output io.Writer, co
 		return err
 	}
 	service.catalog = console.LoadCatalog
+	service.bridge = console.Bridge
+	service.routeAccess = console.RouteAccess
+	service.routeEndpoint = console.RouteEndpoint
+	service.routeRoot = identity.Cert
 	listener, err := net.Listen("tcp4", endpoint.String())
 	if err != nil {
 		return err
@@ -542,6 +589,11 @@ func Serve(ctx context.Context, o Options, input io.Reader, output io.Writer, co
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second,
 	}
 	origin := "https://" + published.String()
+	service.currentOrigin = origin
+	if service.routeEndpoint != nil && !published.Addr().IsLoopback() {
+		service.routeEndpoint(origin, service.proxyID, identity.Cert)
+		defer service.routeEndpoint("", "", nil)
+	}
 	if o.AdminAddress != "" {
 		stop, err := serveLANAdmin(service, o.AdminAddress, origin, identity.Cert, path, lanDigest(rawConfig), config, console)
 		if err != nil {
@@ -569,7 +621,19 @@ func Serve(ctx context.Context, o Options, input io.Reader, output io.Writer, co
 			_ = server.Close()
 		}
 	}()
-	err = server.ServeTLS(listener, "", "")
+	if console.Bridge != nil && runtime.GOOS == "darwin" && !published.Addr().IsLoopback() {
+		// Advertise only an opaque service name and port. Resolve its address
+		// again on the phone and require the original pairing certificate.
+		command := exec.CommandContext(running, "/usr/bin/dns-sd", "-R", "Agma-"+service.proxyID[:12], "_agma._tcp", "local.", fmt.Sprint(published.Port()))
+		if command.Start() == nil {
+			go func() { _ = command.Wait() }()
+		}
+	}
+	if console.Bridge != nil && o.Advertise == "" && !endpoint.Addr().IsLoopback() {
+		err = serveMovingLAN(running, service, server, listener, endpoint)
+	} else {
+		err = server.ServeTLS(listener, "", "")
+	}
 	stopRunning()
 	<-stopped
 	// A detached mutation may be saving its receipt after its phone disconnects.

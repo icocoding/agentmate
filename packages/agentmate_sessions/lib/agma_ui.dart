@@ -1,4 +1,8 @@
 export 'ui/agma_theme.dart';
+export 'ui/glass.dart';
+export 'ui/overlays.dart';
+export 'ui/desktop_execution.dart';
+export 'ui/workspace.dart';
 export 'ui/chat_style.dart';
 export 'ui/lists.dart';
 export 'ui/message_body.dart';
@@ -30,3 +34,6 @@ export 'ui/conversation_trace.dart';
 export 'ui/codex_interactions.dart';
 export 'ui/thread_watch.dart';
 export 'ui/harness_metrics.dart';
+
+export 'ui/conversation_state.dart';
+export 'ui/conversation_screen.dart';

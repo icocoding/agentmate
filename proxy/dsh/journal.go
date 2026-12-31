@@ -31,6 +31,7 @@ type Session struct {
 	Updated                                   time.Time
 	Busy                                      bool
 	OpenTurn                                  string
+	PendingApprovals                          int
 	Messages                                  []Message
 	Usage                                     *SessionUsage
 }
@@ -153,6 +154,7 @@ func readSession(path, project string, accepts func(string) bool, history bool) 
 	var title string
 	var turn int64
 	var usage UsageFold
+	pending := map[string]bool{}
 	calls := ToolTrace{}
 	for lines.Scan() {
 		var event journalEvent
@@ -175,6 +177,15 @@ func readSession(path, project string, accepts func(string) bool, history bool) 
 			if row.OpenTurn == strconv.FormatInt(event.Data.Turn, 10) {
 				row.OpenTurn = ""
 			}
+			clear(pending)
+		case "approval/asked":
+			id := event.Data.ID
+			if id == "" {
+				id = strconv.FormatInt(event.Seq, 10)
+			}
+			pending[id] = true
+		case "approval/decided":
+			delete(pending, event.Data.ID)
 		case "tool/call":
 			if history {
 				calls.Start(event.Data.CallID, event.Data.Name, event.Time)
@@ -267,25 +278,65 @@ func readSession(path, project string, accepts func(string) bool, history bool) 
 	if title != "" {
 		row.Title = title
 	}
+	row.PendingApprovals = len(pending)
 	row.Usage = usage.Result()
 	return row, nil
 }
 
+// SessionIndex is a cheap stamp for one native journal. It does not parse history.
+type SessionIndex struct {
+	ID, File string
+	Size     int64
+	Updated  time.Time
+	Busy     bool
+}
+
 func (c Config) Sessions(ctx context.Context, project string, only string, created []string) ([]Session, error) {
+	if only != "" {
+		row, err := c.ReadSession(ctx, project, only, created, true)
+		if err != nil {
+			return nil, err
+		}
+		return []Session{row}, nil
+	}
 	workspace, err := c.Workspace(project)
 	if err != nil {
 		return nil, err
 	}
-	if only != "" && (workspace.Archived[only] || !workspace.SessionIDs[only] && !slices.Contains(created, only)) {
-		return nil, ErrMembership
+	indexes, err := c.SessionIndexes(ctx, project, created)
+	if err != nil {
+		return nil, err
 	}
-	home := c.Home
-	if home == "" {
-		home = Home()
+	logs := map[string]Session{}
+	for _, index := range indexes {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		row, err := readSession(index.File, project, func(id string) bool {
+			return sessionMember(workspace, created, id)
+		}, false)
+		if err != nil {
+			continue
+		}
+		if prior, found := logs[row.ID]; !found || prior.Updated.Before(row.Updated) {
+			logs[row.ID] = row
+		}
 	}
-	root := filepath.Join(home, "sessions")
-	if _, err := os.Lstat(filepath.Join(root, ".segments", "sessions.sqlite")); !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("%w: unsupported DSH session storage", ErrUnavailable)
+	result := make([]Session, 0, len(logs))
+	for _, row := range logs {
+		result = append(result, row)
+	}
+	return result, nil
+}
+
+func (c Config) SessionIndexes(ctx context.Context, project string, created []string) ([]SessionIndex, error) {
+	workspace, err := c.Workspace(project)
+	if err != nil {
+		return nil, err
+	}
+	root, err := c.sessionRoot()
+	if err != nil {
+		return nil, err
 	}
 	paths, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {
@@ -294,7 +345,7 @@ func (c Config) Sessions(ctx context.Context, project string, only string, creat
 	if err != nil {
 		return nil, err
 	}
-	logs := map[string]Session{}
+	found := map[string]SessionIndex{}
 	for _, directory := range paths {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -315,20 +366,95 @@ func (c Config) Sessions(ctx context.Context, project string, only string, creat
 			if err != nil {
 				continue
 			}
-			row, err := readSession(name, project, func(id string) bool {
-				return !workspace.Archived[id] && (only == "" || id == only) && (workspace.SessionIDs[id] || slices.Contains(created, id))
-			}, only != "")
-			if err != nil {
+			id, err := journalID(name)
+			if err != nil || !sessionMember(workspace, created, id) {
 				continue
 			}
-			if prior, found := logs[row.ID]; !found || prior.Updated.Before(row.Updated) {
-				logs[row.ID] = row
+			info, err := os.Lstat(name)
+			if err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			index := SessionIndex{ID: id, File: name, Size: info.Size(), Updated: info.ModTime(), Busy: journalBusy(name)}
+			if prior, ok := found[index.ID]; !ok || prior.Updated.Before(index.Updated) {
+				found[index.ID] = index
 			}
 		}
 	}
-	result := make([]Session, 0, len(logs))
-	for _, row := range logs {
-		result = append(result, row)
+	result := make([]SessionIndex, 0, len(found))
+	for _, index := range found {
+		result = append(result, index)
 	}
 	return result, nil
+}
+
+func (c Config) ReadSession(ctx context.Context, project, id string, created []string, history bool) (Session, error) {
+	if err := ctx.Err(); err != nil {
+		return Session{}, err
+	}
+	workspace, err := c.Workspace(project)
+	if err != nil {
+		return Session{}, err
+	}
+	if !sessionMember(workspace, created, id) {
+		return Session{}, ErrMembership
+	}
+	indexes, err := c.SessionIndexes(ctx, project, created)
+	if err != nil {
+		return Session{}, err
+	}
+	var chosen SessionIndex
+	for _, index := range indexes {
+		if index.ID == id {
+			chosen = index
+			break
+		}
+	}
+	if chosen.File == "" {
+		return Session{}, ErrMembership
+	}
+	return readSession(chosen.File, project, func(got string) bool { return got == id }, history)
+}
+
+func (c Config) sessionRoot() (string, error) {
+	home := c.Home
+	if home == "" {
+		home = Home()
+	}
+	root := filepath.Join(home, "sessions")
+	if _, err := os.Lstat(filepath.Join(root, ".segments", "sessions.sqlite")); !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("%w: unsupported DSH session storage", ErrUnavailable)
+	}
+	return root, nil
+}
+
+func sessionMember(workspace Project, created []string, id string) bool {
+	return IDValid(id) && !workspace.Archived[id] && (workspace.SessionIDs[id] || slices.Contains(created, id))
+}
+
+func journalID(path string) (string, error) {
+	f, err := nativeFile(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.Size() > maxJournal {
+		return "", errors.New("invalid DSH session snapshot")
+	}
+	var reader io.Reader = io.LimitReader(f, info.Size())
+	if strings.HasSuffix(path, ".zstd") {
+		decoder, err := zstd.NewReader(reader, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(64<<20))
+		if err != nil {
+			return "", err
+		}
+		defer decoder.Close()
+		reader = decoder
+	}
+	lines := bufio.NewScanner(io.LimitReader(reader, 1<<20))
+	lines.Buffer(make([]byte, 8192), 1<<20)
+	var header struct{ Type, ID, Origin string }
+	if !lines.Scan() || json.Unmarshal(lines.Bytes(), &header) != nil || header.Type != "session" || !IDValid(header.ID) || header.Origin == "subagent" {
+		return "", errors.New("invalid DSH session header")
+	}
+	return header.ID, nil
 }

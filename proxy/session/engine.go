@@ -26,6 +26,7 @@ const unassigned = "~unassigned"
 type record struct {
 	Backend          string  `json:"backend,omitempty"`
 	DesktopSteerTurn string  `json:"desktop_steer_turn,omitempty"`
+	SteerQueueID     string  `json:"steer_queue_id,omitempty"`
 	DesktopRemote    bool    `json:"desktop_remote,omitempty"`
 	Digest           string  `json:"digest"`
 	Project          string  `json:"project_id"`
@@ -35,7 +36,19 @@ type record struct {
 	Receipt          Receipt `json:"receipt"`
 }
 
+// Extensions must explicitly opt into limited read-only project access.
+type readOnlyExtension interface{ SupportsReadOnlyProject() bool }
+
+// Deferred replies wait without holding the LAN device lock. No project data
+// is returned on wake-up; a fresh authorized query retrieves the snapshot.
+type Deferred func(context.Context) Result
+type ProjectExtension interface {
+	ProjectCapabilities(context.Context, Project) map[string]any
+	ProjectRequest(context.Context, Project, string, string, json.RawMessage) Result
+}
+
 type Engine struct {
+	Extension          ProjectExtension
 	dsh                dsh.Config
 	dshEnabled         bool
 	dshLife            context.Context
@@ -47,6 +60,7 @@ type Engine struct {
 	state              *localstate.Dir
 	host               codex.Client
 	desktopQueue       func(context.Context, codex.Thread, string, string) (string, string)
+	desktopHandoffs    codex.DesktopHandoffs
 	projects           []Project
 	configured         []Project
 	catalog            *CatalogSettings
@@ -65,6 +79,8 @@ type Engine struct {
 	watches            []watchReference
 	remoteFiles        []fileexport.Grant
 	cursorKey          string
+	observeCache       observeCache
+	observing          bool
 }
 
 func Open(state *localstate.Dir, config Config, cursorKey string) (*Engine, error) {
@@ -118,6 +134,7 @@ func activeProjects(config Config) []Project {
 }
 
 func (e *Engine) Close() {
+	e.desktopHandoffs.Close()
 	e.cancelDSH()
 	e.dshJobs.Wait()
 	e.host.Close()
@@ -162,6 +179,7 @@ func (e *Engine) persist(key string, row record) error {
 }
 
 type params struct {
+	ExecutionHost       string            `json:"execution_host,omitempty"`
 	Project             string            `json:"project_id"`
 	Workspace           string            `json:"workspace_id"`
 	Thread              string            `json:"thread_id"`
@@ -201,33 +219,36 @@ type operation struct {
 }
 
 var allowed = map[string][]string{
-	"connections.list":      {},
-	"projects.list":         {"limit", "cursor"},
-	"threads.list":          {"project_id", "limit", "cursor"},
-	"threads.read":          {"project_id", "thread_id", "limit", "older_cursor", "newer_cursor"},
-	"threads.read_progress": {"project_id", "thread_id", "limit", "older_cursor", "newer_cursor"},
-	"threads.read_timeline": {"project_id", "thread_id", "limit", "older_cursor", "newer_cursor"},
-	"activity.list":         {"project_id", "thread_id", "message_ids"},
-	"activity.read":         {"project_id", "thread_id", "message_id", "section", "offset", "cursor"},
-	"interactions.list":     {"project_id", "thread_id"},
-	"interactions.respond":  {"project_id", "thread_id", "interaction_id", "decision", "answers"},
-	"watches.list":          {},
-	"watches.set":           {"project_id", "thread_id", "enabled"},
-	"messages.send":         {"project_id", "thread_id", "text", "model", "reasoning_effort", "permission_mode", "permission_confirmed", "attachments"},
-	"threads.create":        {"project_id", "workspace_id", "text", "model", "reasoning_effort", "permission_mode", "permission_confirmed", "attachments"},
-	"models.list":           {"project_id", "thread_id"},
-	"reasoning.list":        {"project_id", "thread_id", "model"},
-	"permissions.list":      {"project_id", "thread_id"},
-	"messages.read":         {"project_id", "thread_id", "message_id", "offset", "cursor"},
-	"messages.steer":        {"project_id", "thread_id", "text", "turn_id", "attachments"},
-	"turns.stop":            {"project_id", "thread_id", "turn_id"},
-	"messages.queue":        {"project_id", "thread_id", "request_id", "decision", "text", "turn_id"},
-	"project.files.list":    {"project_id", "thread_id", "project_path", "limit", "cursor"},
-	"project.files.read":    {"project_id", "thread_id", "project_path", "offset", "cursor"},
-	"attachments.put":       {"project_id", "thread_id", "upload_id", "file_name", "file_size", "offset", "chunk"},
-	"files.read":            {"project_id", "thread_id", "message_id", "file_ref", "offset", "cursor"},
-	"images.preview":        {"project_id", "thread_id", "message_id", "image_index"},
-	"requests.status":       {"request_id"},
+	"connections.list":       {},
+	"projects.list":          {"limit", "cursor"},
+	"threads.list":           {"project_id", "limit", "cursor"},
+	"threads.leave":          {"project_id", "thread_id"},
+	"threads.open_desktop":   {"project_id", "thread_id"},
+	"threads.desktop_status": {"project_id", "thread_id"},
+	"threads.read":           {"project_id", "thread_id", "limit", "older_cursor", "newer_cursor"},
+	"threads.read_progress":  {"project_id", "thread_id", "limit", "older_cursor", "newer_cursor"},
+	"threads.read_timeline":  {"project_id", "thread_id", "limit", "older_cursor", "newer_cursor"},
+	"activity.list":          {"project_id", "thread_id", "message_ids"},
+	"activity.read":          {"project_id", "thread_id", "message_id", "section", "offset", "cursor"},
+	"interactions.list":      {"project_id", "thread_id"},
+	"interactions.respond":   {"project_id", "thread_id", "interaction_id", "decision", "answers"},
+	"watches.list":           {},
+	"watches.set":            {"project_id", "thread_id", "enabled"},
+	"messages.send":          {"execution_host", "project_id", "thread_id", "text", "model", "reasoning_effort", "permission_mode", "permission_confirmed", "attachments"},
+	"threads.create":         {"execution_host", "project_id", "workspace_id", "text", "model", "reasoning_effort", "permission_mode", "permission_confirmed", "attachments"},
+	"models.list":            {"project_id", "thread_id"},
+	"reasoning.list":         {"project_id", "thread_id", "model"},
+	"permissions.list":       {"project_id", "thread_id"},
+	"messages.read":          {"project_id", "thread_id", "message_id", "offset", "cursor"},
+	"messages.steer":         {"project_id", "thread_id", "text", "turn_id", "attachments"},
+	"turns.stop":             {"project_id", "thread_id", "turn_id"},
+	"messages.queue":         {"project_id", "thread_id", "request_id", "decision", "text", "turn_id"},
+	"project.files.list":     {"project_id", "thread_id", "project_path", "limit", "cursor"},
+	"project.files.read":     {"project_id", "thread_id", "project_path", "offset", "cursor"},
+	"attachments.put":        {"project_id", "thread_id", "upload_id", "file_name", "file_size", "offset", "chunk"},
+	"files.read":             {"project_id", "thread_id", "message_id", "file_ref", "offset", "cursor"},
+	"images.preview":         {"project_id", "thread_id", "message_id", "image_index"},
+	"requests.status":        {"request_id"},
 }
 
 func strict(data []byte, out any) bool {
@@ -254,6 +275,21 @@ func (e *Engine) DispatchPaired(ctx context.Context, device string, permissions 
 		default:
 			return Reject("METHOD_NOT_SUPPORTED", "此直连版本不提供该方法")
 		}
+	}
+	if op.Method == "projects.extension" && e.Extension != nil {
+		var x struct {
+			Project string          `json:"project_id"`
+			Method  string          `json:"method"`
+			Params  json.RawMessage `json:"params"`
+		}
+		if !strict(op.Params, &x) || x.Method == "" || len(x.Params) == 0 {
+			return Reject("BAD_REQUEST", "项目操作无效")
+		}
+		project, ok := e.extensionProject(permissions, v2, x.Project)
+		if !ok {
+			return forbidden()
+		}
+		return e.Extension.ProjectRequest(ctx, project, op.ID, x.Method, x.Params)
 	}
 	fields, ok := allowed[op.Method]
 	if !ok {
@@ -298,7 +334,13 @@ func (e *Engine) DispatchPaired(ctx context.Context, device string, permissions 
 	case "projects.list":
 		return e.listProjects(device, permissions, v2, p)
 	case "threads.list":
-		return e.listThreads(ctx, device, permissions, v2, p)
+		reply := e.listThreads(ctx, device, permissions, v2, p)
+		if project, ok := e.extensionProject(permissions, v2, p.Project); ok && reply.OK && p.Cursor == "" {
+			if meta := e.Extension.ProjectCapabilities(ctx, project); len(meta) != 0 {
+				reply.Value.(map[string]any)["project_extensions"] = meta
+			}
+		}
+		return reply
 	case "threads.read", "threads.read_progress", "threads.read_timeline":
 		return e.read(ctx, device, permissions, v2, p, op.Method)
 	case "activity.list", "activity.read":
@@ -314,6 +356,8 @@ func (e *Engine) DispatchPaired(ctx context.Context, device string, permissions 
 		return e.settings(ctx, permissions, op.Method, p)
 	case "attachments.put":
 		return e.putAttachment(ctx, device, permissions, p)
+	case "threads.leave", "threads.open_desktop", "threads.desktop_status":
+		return e.leaveThread(ctx, permissions, p, op.Method)
 	case "turns.stop":
 		return e.stopTurn(ctx, permissions, p)
 	case "messages.queue":
@@ -362,6 +406,24 @@ func (e *Engine) project(id string) (Project, bool) {
 		}
 	}
 	return Project{}, false
+}
+
+func (e *Engine) extensionProject(permissions *map[string]Grant, v2 bool, id string) (Project, bool) {
+	if !v2 || e.Extension == nil || id == "" {
+		return Project{}, false
+	}
+	p, ok := e.project(id)
+	g := e.grant(permissions, id, v2)
+	if !ok || p.Path == "" || p.Host == "dsh" || p.SourceID != "" || !g.Read || permissions == nil {
+		return Project{}, false
+	}
+	if !g.Send || !g.Create {
+		if x, ok := e.Extension.(readOnlyExtension); !ok || !x.SupportsReadOnlyProject() {
+			return Project{}, false
+		}
+		p.ExtensionReadOnly = true
+	}
+	return p, true
 }
 
 func (e *Engine) grant(permissions *map[string]Grant, id string, v2 bool) Grant {
@@ -438,7 +500,13 @@ func hostFailure(err error) Result {
 		return Reject("TURN_CHANGED", "执行轮次已变化，请重新选择发送方式")
 	}
 	if errors.Is(err, codex.ErrSettingsBusy) {
-		return Reject("SETTINGS_BUSY", "请等 Codex 完成当前执行和排队消息后再切换模型或推理强度")
+		return Reject("SETTINGS_BUSY", "请等 Codex 完成当前执行和排队消息后再切换设置")
+	}
+	if errors.Is(err, codex.ErrSettingsNotLoaded) {
+		return Reject("MODEL_NOT_LOADED", "当前宿主未载入此会话，请沿用原设置发送")
+	}
+	if errors.Is(err, codex.ErrQueueUnsupported) {
+		return Reject("QUEUE_UNSUPPORTED", "当前 Codex 不支持原生队列，请在原应用发送")
 	}
 	if errors.Is(err, codex.ErrOffline) {
 		return Reject("HOST_NOT_READY", "电脑上的 Codex 暂不可用")

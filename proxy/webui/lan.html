@@ -106,8 +106,10 @@
   <div>
     <a class="direct-brand" href="/"><img src="{{logo}}" alt="">{{.Brand}}</a>
     <nav class="console-nav" aria-label="控制台">
-      <a href="/"{{if not .OnSettings}} aria-current="page"{{end}}>本机控制台</a>
-      {{if or .ShowConnections .OnSettings}}<a href="/connections"{{if .OnSettings}} aria-current="page"{{end}}>连接配置</a>{{end}}
+      <a href="/"{{if and (not .OnSettings) (not .OnTasks) (not .OnChat)}} aria-current="page"{{end}}>本机控制台</a>
+      <a href="/tasks"{{if .OnTasks}} aria-current="page"{{end}}>任务观察</a>
+      <a href="/chat"{{if .OnChat}} aria-current="page"{{end}}>本机对话</a>
+      {{if or .ShowConnections .OnSettings .OnTasks .OnChat}}<a href="/connections"{{if .OnSettings}} aria-current="page"{{end}}>连接配置</a>{{end}}
     </nav>
     <aside class="account-bar success">Proxy 运行中</aside>
   </div>

@@ -14,4 +14,5 @@ dependencies:
   shared_preferences_android: ">=2.4.28 <2.5.0"
   # The FFI-based 2.6 releases currently produce an invalid iOS simulator bundle.
   shared_preferences_foundation: ">=2.5.7 <2.6.0"
+  speech_to_text: ^7.5.0
   video_player: ^2.14.1

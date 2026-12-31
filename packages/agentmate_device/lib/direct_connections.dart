@@ -75,6 +75,9 @@ String errorText(Object? error, {bool chinese = true}) => switch (error) {
     (chinese
         ? '请等 Codex 完成当前执行和排队消息后再切换模型或推理强度。'
         : 'Wait for Codex to finish the current turn and queued messages before changing model or reasoning effort.'),
+  SessionFailure(code: 'MODEL_NOT_LOADED') => chinese ? '当前宿主未载入此会话，请沿用原设置发送。' : 'The host has not loaded this conversation. Send with its existing settings.',
+  SessionFailure(code: 'QUEUE_UNSUPPORTED') =>
+    chinese ? '当前 Codex 不支持原生队列，请在原应用发送。' : 'This Codex host has no native queue. Send the message in the original app.',
   SessionFailure(code: 'PERMISSION_UNAVAILABLE') =>
     (chinese
         ? '当前 Codex 无法使用此权限。'
@@ -140,9 +143,11 @@ String errorText(Object? error, {bool chinese = true}) => switch (error) {
 };
 
 class LocalState extends ChangeNotifier {
-  LocalState(this.platform);
+  LocalState(this.platform, {this.canRefresh});
+  final bool Function()? canRefresh;
   final DevicePlatform platform;
   final devices = <LanDevice>[];
+  final projectState = <String, Json>{};
   final drafts = <String, String>{};
   final pending = <String, PendingText>{};
   final draftTurns = <String, String>{};
@@ -157,6 +162,11 @@ class LocalState extends ChangeNotifier {
     final raw = await platform.readState();
     if (raw == null) return;
     final json = object(jsonDecode(raw));
+    if (json['project_state'] case final Json saved) {
+      projectState.addAll(
+        saved.map((key, value) => MapEntry(key, object(value))),
+      );
+    }
     devices.addAll(rows(json, 'devices', LanDevice.restore));
     drafts.addAll(object(json['drafts']).cast<String, String>());
     draftTurns.addAll(
@@ -184,6 +194,7 @@ class LocalState extends ChangeNotifier {
   }) {
     final snapshot = jsonEncode({
       'devices': (updatedDevices ?? devices).map((d) => d.toJson()).toList(),
+      if (projectState.isNotEmpty) 'project_state': projectState,
       'drafts': {...addedDrafts, ...drafts},
       'draft_turns': draftTurns,
       'conversions': conversions.map(
@@ -304,6 +315,28 @@ class LocalState extends ChangeNotifier {
         devicesChanged();
       });
 
+  Future<void> updateAddress(LanDevice old, LanDevice verified) =>
+      _write(() async {
+        final index = devices.indexWhere(
+          (item) =>
+              item.token == old.token &&
+              item.origin == old.origin &&
+              item.proxyID == old.proxyID &&
+              item.certificate == old.certificate,
+        );
+        if (index < 0 ||
+            verified.token != old.token ||
+            verified.proxyID != old.proxyID ||
+            verified.certificate != old.certificate ||
+            verified.origin == old.origin)
+          return;
+        final next = devices.toList()..[index] = verified;
+        await _saveState(updatedDevices: next);
+        devices[index] = verified;
+        watches.remove(old.token)?.dispose();
+        devicesChanged();
+      });
+
   Future<void> forget(LanDevice device) => _write(() async {
     final next = devices.where((saved) => saved.token != device.token).toList();
     if (next.length == devices.length) return;
@@ -340,6 +373,13 @@ class LocalState extends ChangeNotifier {
   }
 }
 
+typedef ProjectPageBuilder = Widget Function(
+  LanTransport transport,
+  SessionProject project,
+  Json capabilities,
+  Widget Function(List<Widget> actions) conversations,
+);
+
 typedef DirectConnectionView = ({
   bool hasHosts,
   Future<void> Function()? pair,
@@ -352,10 +392,12 @@ class DirectConnections extends StatefulWidget {
   const DirectConnections(
     this.store, {
     super.key,
+    this.projectPage,
     this.client = const LanClient(),
     required this.builder,
   });
 
+  final ProjectPageBuilder? projectPage;
   final LocalState store;
   final LanClient client;
   final Widget Function(BuildContext context, DirectConnectionView direct)
@@ -515,7 +557,7 @@ class _DirectConnectionsState extends State<DirectConnections>
   Future<void> openWatched() async {
     final device = store.devices.length == 1
         ? store.devices.single
-        : await showModalBottomSheet<LanDevice>(
+        : await ui.showAgmaSheet<LanDevice>(
             context: context,
             builder: (context) => SafeArea(
               child: ListView(
@@ -642,12 +684,18 @@ class _DirectConnectionsState extends State<DirectConnections>
   void open(LanDevice device, ui.GatewayConnection source) =>
       Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (_) => Projects(store, client, device, source),
+          builder: (_) => Projects(
+            store,
+            client,
+            device,
+            source,
+            projectPage: widget.projectPage,
+          ),
         ),
       );
 
   Future<void> forget(LanDevice device) async {
-    final answer = await showDialog<bool>(
+    final answer = await ui.showAgmaDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.agmaText('移除此设备？', 'Remove this device?')),
@@ -694,17 +742,19 @@ class _DirectConnectionsState extends State<DirectConnections>
             status: snapshot.connectionState != ConnectionState.done
                 ? context.agmaText('检查中', 'Checking')
                 : snapshot.hasData
-                ? context.agmaText('在线', 'Online')
+                ? context.agmaText('局域网直连', 'LAN direct')
                 : revoked
                 ? context.agmaText('已撤销', 'Revoked')
                 : context.agmaText('离线', 'Offline'),
-            menu: PopupMenuButton<String>(
+            menu: ui.AgmaPopupButton<String>(
               tooltip: context.agmaText('设备设置', 'Device settings'),
               onSelected: (_) => forget(device),
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'forget',
-                  child: Text(context.agmaText('移除此设备', 'Remove this device')),
+              actions: [
+                ui.AgmaAction(
+                  'forget',
+                  Icons.link_off_rounded,
+                  context.agmaText('移除此设备', 'Remove this device'),
+                  destructive: true,
                 ),
               ],
             ),
@@ -815,7 +865,7 @@ class _PairingGuideState extends State<PairingGuide> {
     busy: busy,
     scan: () => pair(widget.platform.scanPairingQR),
     paste: () => pair(
-      () => showDialog<String>(
+      () => ui.showAgmaDialog<String>(
         context: context,
         builder: (_) => const InvitationDialog(),
       ),
@@ -927,7 +977,9 @@ class Projects extends StatefulWidget {
     this.device,
     this.source, {
     super.key,
+    this.projectPage,
   });
+  final ProjectPageBuilder? projectPage;
   final LocalState store;
   final LanClient client;
   final LanDevice device;
@@ -937,6 +989,17 @@ class Projects extends StatefulWidget {
 }
 
 class _ProjectsState extends State<Projects> {
+  late final previews = ui.ProjectPreviews((id) async {
+    final (transport, _) = await data;
+    return transport.invoke('threads.list', {'project_id': id, 'limit': 20});
+  });
+
+  @override
+  void dispose() {
+    previews.clear();
+    super.dispose();
+  }
+
   late Future<(LanTransport, List<SessionProject>)> data = load();
 
   Future<(LanTransport, List<SessionProject>)> load() async {
@@ -966,6 +1029,7 @@ class _ProjectsState extends State<Projects> {
   }
 
   void refresh() {
+    previews.clear();
     final next = load();
     setState(() {
       data = next;
@@ -983,6 +1047,9 @@ class _ProjectsState extends State<Projects> {
           transport,
           project,
           sourceLabel: widget.source.label,
+          projectPage: widget.source.kind == 'local-codex'
+              ? widget.projectPage
+              : null,
         ),
       ),
     );
@@ -1003,7 +1070,7 @@ class _ProjectsState extends State<Projects> {
       return ui.ProjectDirectoryPage(
         title: ui.ProjectTitle(
           widget.source.label,
-          loading: loading,
+          loading: loading && !snapshot.hasData,
           errorCode: snapshot.error is SessionFailure
               ? (snapshot.error as SessionFailure).code
               : snapshot.hasError
@@ -1027,13 +1094,13 @@ class _ProjectsState extends State<Projects> {
           } catch (_) {}
         },
         rows: [
-          if (loading) const LinearProgressIndicator(),
+          if (loading && !snapshot.hasData) const LinearProgressIndicator(),
           if (snapshot.hasError)
             ui.DirectoryNotice(
               text: errorText(snapshot.error, chinese: context.agmaUsesChinese),
               onRetry: refresh,
             ),
-          if (!loading && current != null) ...[
+          if (current != null) ...[
             if (current.$1.version == 1)
               ListTile(
                 leading: Icon(Icons.system_update_alt),
@@ -1060,6 +1127,9 @@ class _ProjectsState extends State<Projects> {
               for (final project in current.$2)
                 ui.ProjectTile(
                   project.title,
+                  key: ValueKey(project.id),
+                  projectID: project.id,
+                  previews: previews,
                   remote: true,
                   subtitle:
                       widget.source.kind == ui.localHarness &&
@@ -1079,6 +1149,9 @@ class _ProjectsState extends State<Projects> {
                     for (final project in sections[section]!)
                       ui.ProjectTile(
                         project.title,
+                        key: ValueKey(project.id),
+                        projectID: project.id,
+                        previews: previews,
                         onTap: () => openProject(current.$1, project),
                       ),
                   ],
@@ -1096,8 +1169,10 @@ class Threads extends StatefulWidget {
     this.transport,
     this.project, {
     super.key,
+    this.projectPage,
     this.sourceLabel,
   });
+  final ProjectPageBuilder? projectPage;
   final LocalState store;
   final LanTransport transport;
   final SessionProject project;
@@ -1109,7 +1184,9 @@ class Threads extends StatefulWidget {
 class _ThreadsState extends State<Threads> {
   late var threads = load();
 
-  Future<({List<SessionThread> rows, bool canCreate})> load() async {
+  Future<({List<SessionThread> rows, bool canCreate, Json capabilities})>
+  load() async {
+    Json capabilities = {};
     final project = widget.project;
     var canCreate = widget.transport.version == 2 && project.canCreate;
     final items = await pages(
@@ -1119,6 +1196,9 @@ class _ThreadsState extends State<Threads> {
       'threads',
       SessionThread.parse,
       onFirstPage: (reply) {
+        if (reply['project_extensions'] case final Json extensions) {
+          capabilities = extensions;
+        }
         if (widget.transport.version != 2 ||
             isCLIProject(project) ||
             !reply.containsKey('workspaces')) {
@@ -1131,7 +1211,7 @@ class _ThreadsState extends State<Threads> {
         ).contains(project.id);
       },
     );
-    return (rows: items, canCreate: canCreate);
+    return (rows: items, canCreate: canCreate, capabilities: capabilities);
   }
 
   Future<void> open(SessionThread? thread, {bool? canCreate}) async {
@@ -1144,6 +1224,7 @@ class _ThreadsState extends State<Threads> {
           widget.project,
           thread,
           sourceLabel: widget.sourceLabel,
+
           canCreate: canCreate,
         ),
       ),
@@ -1167,10 +1248,11 @@ class _ThreadsState extends State<Threads> {
       );
       final loading = snapshot.connectionState != ConnectionState.done;
       final canCreate = !loading && (snapshot.data?.canCreate ?? false);
-      return ui.ProjectDirectoryPage(
+      Widget conversations(List<Widget> actions) => ui.ProjectDirectoryPage(
+        actions: actions,
         title: ui.ProjectTitle(
           widget.project.title,
-          loading: loading,
+          loading: loading && !snapshot.hasData,
           errorCode: snapshot.error is SessionFailure
               ? (snapshot.error as SessionFailure).code
               : snapshot.hasError
@@ -1198,13 +1280,13 @@ class _ThreadsState extends State<Threads> {
           } catch (_) {}
         },
         rows: [
-          if (loading) const LinearProgressIndicator(),
+          if (loading && !snapshot.hasData) const LinearProgressIndicator(),
           if (snapshot.hasError)
             ui.DirectoryNotice(
               text: errorText(snapshot.error, chinese: context.agmaUsesChinese),
               onRetry: refresh,
             ),
-          if (!loading && snapshot.data != null) ...[
+          if (snapshot.data != null) ...[
             if (snapshot.data!.rows.isEmpty)
               ui.EmptyStateNotice(
                 icon: Icons.forum_outlined,
@@ -1231,15 +1313,49 @@ class _ThreadsState extends State<Threads> {
                     ui.agmaDisplayTime(context, time),
                   if (!thread.canSend) context.agmaText('只读', 'Read only'),
                 ].join(' · '),
-                trailing: ui.ThreadStatus(thread.status, unread: thread.unread),
+                trailing: ui.ThreadStatus(
+                  thread.status,
+                  unread: thread.unread,
+                  writerOwner: thread.writerOwner,
+                ),
                 onTap: () => open(thread),
               ),
           ],
         ],
       );
+      final page = widget.projectPage;
+      final capabilities = snapshot.data?.capabilities;
+      if (page != null &&
+          widget.transport.version == 2 &&
+          capabilities != null &&
+          capabilities.isNotEmpty) {
+        return page(
+          widget.transport,
+          widget.project,
+          capabilities,
+          conversations,
+        );
+      }
+      return conversations(const []);
     },
   );
 }
+
+typedef DirectHistoryPage = ConversationHistoryPage;
+
+Future<DirectHistoryPage> readConversationPage(
+  LanTransport transport,
+  Json request, {
+  String method = 'threads.read_progress',
+}) => fetchConversationHistory(
+  transport.invoke,
+  request,
+  method: method,
+  methods: const ['threads.read_progress', 'threads.read'],
+  unsupported: (error) =>
+      error.code == 'METHOD_NOT_SUPPORTED' &&
+      !request.containsKey('older_cursor'),
+);
 
 class Conversation extends StatefulWidget {
   const Conversation(
@@ -1247,6 +1363,7 @@ class Conversation extends StatefulWidget {
     this.transport,
     this.project,
     this.initialThread, {
+    this.initialPage,
     this.sourceLabel,
     this.canCreate,
     super.key,
@@ -1255,13 +1372,15 @@ class Conversation extends StatefulWidget {
   final LanTransport transport;
   final SessionProject project;
   final SessionThread? initialThread;
+  final DirectHistoryPage? initialPage;
   final String? sourceLabel;
   final bool? canCreate;
   @override
   State<Conversation> createState() => _ConversationState();
 }
 
-class _ConversationState extends State<Conversation> {
+class _ConversationState
+    extends ui.ConversationState<Conversation, SessionMessage> {
   ui.WatchFeed<LanTransport>? get watch =>
       widget.transport.version == 2 &&
           !widget.project.isDsh &&
@@ -1302,35 +1421,83 @@ class _ConversationState extends State<Conversation> {
   }
 
   late SessionThread? thread = widget.initialThread;
-  late final input = TextEditingController(
-    text: widget.store.draftFor(
-      widget.transport.device,
-      widget.project,
-      thread?.id,
-    ),
+  @override
+  String get initialDraft => widget.store.draftFor(
+    widget.transport.device,
+    widget.project,
+    thread?.id,
   );
-  final scroll = ScrollController();
-  final traceScroll = ScrollController();
-  final traceRevision = ValueNotifier(0);
-  final traceDetails = <String, TimelineStep>{};
   var historyMethod = 'threads.read_progress';
-  final composerFocus = FocusNode();
-  bool unread = false;
-  late final Timer polling;
-  final messages = <String, SessionMessage>{};
   Json? harnessUsage;
-  String? older;
+  Object? contextWindow;
+  bool loadingEarlier = false;
   Object? failure;
   String? notice;
+  String? _failedSubmission;
   bool sending = false;
   bool reading = false;
   int interactionCount = 0;
   final attachments = <DraftAttachment>[];
   bool picking = false;
   String? selectedModel, selectedReasoning;
+  String executionHost = "desktop";
+  ui.SessionAccess currentAccess = ui.SessionAccess.unknown;
   ui.CodexPermission? selectedPermission;
   String? selectedDshPermission;
   final queue = <QueuedText>[];
+  final _previews =
+      <String, ({String text, List<String> files, Timer expiry})>{};
+
+  // Display only. Delivery and recovery always use the original request ID.
+  void _previewAccepted(
+    PendingText action,
+    List<DraftAttachment> files,
+    String? previousUser,
+  ) {
+    // An in-flight history or queue read may already have displayed the item.
+    if (queue.any((item) => item.id == action.id)) return;
+    final lastUser = _lastUser;
+    if (lastUser != null &&
+        lastUser.id != previousUser &&
+        lastUser.traceText.trim() == action.text.trim())
+      return;
+    final expiry = Timer(const Duration(seconds: 8), () {
+      if (mounted) setState(() => _previews.remove(action.id));
+    });
+    _previews[action.id] = (
+      text: action.text,
+      files: [for (final f in files) f.name],
+      expiry: expiry,
+    );
+  }
+
+  SessionMessage? get _lastUser => history.unread.reversed
+      .followedBy(history.messages.reversed)
+      .where((item) => item.role == 'user')
+      .firstOrNull;
+
+  void _syncPreviews(Iterable<SessionMessage> items) {
+    if (_previews.isEmpty) return;
+    final seen = {
+      for (final row in history.messages.followedBy(history.unread)) row.id,
+    };
+    for (final item in items) {
+      if (item.role != 'user' || !seen.add(item.id)) continue;
+      final match = _previews.entries
+          .where((e) => e.value.text.trim() == item.traceText.trim())
+          .firstOrNull;
+      if (match != null) _previews.remove(match.key)?.expiry.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final preview in _previews.values) {
+      preview.expiry.cancel();
+    }
+    super.dispose();
+  }
+
   String? activeTurn;
   String? get draftSteerTurn => widget.store.draftTurns[draftKey];
   set draftSteerTurn(String? value) {
@@ -1350,14 +1517,15 @@ class _ConversationState extends State<Conversation> {
 
   bool get canStop => canWrite && supportsStop && activeTurn != null;
   bool get stopEnabled => canStop && !stopping && activeTurn != stoppingTurn;
-  bool queueSelected = false;
   QueuedText? editing;
   String? normalDraft;
   bool workingQueue = false;
 
   bool get isSteering => draftSteerTurn != null;
   bool get canSteer =>
-      activeTurn != null && (!widget.project.isDsh || supportsSteer);
+      activeTurn != null &&
+      activeTurn!.isNotEmpty &&
+      (!widget.project.isDsh || supportsSteer);
   bool get usesDesktopSettings => widget.project.isDsh && supportsQueue;
   bool get requiresMode =>
       activeTurn != null ||
@@ -1382,6 +1550,9 @@ class _ConversationState extends State<Conversation> {
   String get draftKey =>
       widget.store.key(widget.transport.device, widget.project.id, thread?.id);
   PendingText? get pending => widget.store.pending[draftKey];
+  String? get pendingStatus =>
+      ui.pendingInteractionStatus(thread?.status, interactionCount);
+
   bool get canWrite =>
       widget.transport.version == 2 &&
       (thread?.canSend ?? widget.canCreate ?? widget.project.canCreate);
@@ -1389,100 +1560,194 @@ class _ConversationState extends State<Conversation> {
   @override
   void initState() {
     super.initState();
-    unawaited(load());
-    if (pending != null) unawaited(send(recover: true));
+    unawaited(load(initial: widget.initialPage));
+    // Automatic page restoration should never submit a pending user action.
+    if (widget.initialPage == null) {
+      if (pending != null) unawaited(send(recover: true));
+      if (conversion != null) unawaited(steerQueued());
+    }
     unawaited(refreshQueue());
-    if (conversion != null) unawaited(steerQueued());
-    polling = Timer.periodic(const Duration(seconds: 3), (_) {
-      unawaited(load(quiet: true));
-      unawaited(refreshQueue());
-    });
   }
 
   @override
-  void dispose() {
-    polling.cancel();
-    scroll.dispose();
-    traceScroll.dispose();
-    traceRevision.dispose();
-    composerFocus.dispose();
-    input.dispose();
-    super.dispose();
+  void refreshConversation() {
+    if (thread == null) return;
+    unawaited(load(quiet: true));
+    unawaited(refreshQueue());
   }
 
-  Future<void> load({bool earlier = false, bool quiet = false}) async {
+  @override
+  bool get activeExecution => thread?.status == 'running';
+  @override
+  bool get pollingEnabled => widget.store.canRefresh?.call() ?? true;
+  @override
+  bool get loadingHistory => reading;
+  @override
+  void loadEarlier() => unawaited(load(earlier: true));
+  @override
+  Future<String> readFull(String id) => readMessageText(
+    history.messages.firstWhere((message) => message.id == id),
+  );
+  @override
+  Future<List<TimelineStep>> Function(List<String>)? get readSteps =>
+      loadsTraceDetails ? readTraceDetails : null;
+  void _closeFailure() {
+    setState(() => failure = null);
+    traceRevision.value++;
+  }
+
+  @override
+  Widget? historyNotice(BuildContext context) => failure == null
+      ? null
+      : ui.DirectoryNotice(
+          text: errorText(failure, chinese: context.agmaUsesChinese),
+          onClose: _closeFailure,
+          onRetry: pending == null
+              ? () => load()
+              : sending
+              ? null
+              : () => send(recover: true),
+        );
+
+  Future<void> load({
+    bool earlier = false,
+    bool quiet = false,
+    DirectHistoryPage? initial,
+  }) async {
     final selected = thread;
-    if (selected == null || reading || (earlier && older == null)) return;
+    if (selected == null || reading || (earlier && history.olderCursor == null))
+      return;
     reading = true;
+    loadingEarlier = earlier;
     traceRevision.value++;
     try {
       final request = {
         'thread_id': selected.id,
         'project_id': widget.project.id,
-        if (earlier) 'older_cursor': older,
+        if (earlier) 'older_cursor': history.olderCursor,
       };
-      Json result;
-      try {
-        result = await widget.transport.invoke(historyMethod, request);
-      } on SessionFailure catch (error) {
-        if (historyMethod == 'threads.read' ||
-            error.code != 'METHOD_NOT_SUPPORTED' ||
-            earlier) {
-          rethrow;
-        }
-        historyMethod = 'threads.read';
-        result = await widget.transport.invoke(historyMethod, request);
-      }
-      final remote = SessionThread.parse(object(result['thread']));
+      final response = await (initial == null
+          ? readConversationPage(
+              widget.transport,
+              request,
+              method: historyMethod,
+            )
+          : Future.value(initial));
+      historyMethod = response.method;
+      final result = response.data;
+      final details = object(result['thread']);
+      final remote = SessionThread.parse(details);
       if (remote.id != selected.id) throw const SessionFailure('BAD_RESPONSE');
       final page = rows(result, 'items', SessionMessage.parse);
+      final live = result['live_events'] == null
+          ? const <SessionMessage>[]
+          : rows(result, 'live_events', SessionMessage.parse);
       final execution = result['execution'];
       final dshRun = widget.project.isDsh && execution != null
           ? object(execution)
           : null;
       if (!mounted || thread?.id != selected.id) return;
-      final first = messages.isEmpty;
+      final first = !history.loaded;
       setState(() {
         thread = remote;
+        if (!earlier) {
+          contextWindow = result['context_window'];
+          currentAccess = ui.SessionAccess.fromWire(details['permission_mode']);
+        }
         interactionCount = optionalCount(result, 'interaction_count') ?? 0;
         if (widget.project.isDsh) {
           final usage = result['harness_usage'];
           harnessUsage = usage is Json ? usage : null;
           final turn = dshRun == null ? null : optionalField(dshRun, 'turn_id');
           final canQueue = dshRun?['can_queue'] == true;
-          if (activeTurn != turn || supportsQueue != canQueue) {
-            queueSelected = canQueue;
-          }
           activeTurn = turn;
           supportsQueue = canQueue;
           supportsSteer = dshRun?['can_steer'] == true;
           supportsStop = dshRun?['can_stop'] == true;
         }
         if (earlier) {
-          final loaded = {for (final m in page) m.id: m, ...messages};
-          messages
-            ..clear()
-            ..addAll(loaded);
+          history.showEarlier(page, result['older_cursor'] as String?);
         } else {
           if (!first &&
-              scroll.hasClients &&
-              scroll.offset > 84 &&
-              page.any((message) => !messages.containsKey(message.id))) {
-            unread = true;
-          }
-          for (final m in page) {
-            messages[m.id] = m;
-          }
+              (live.isNotEmpty ||
+                  page.isNotEmpty &&
+                      page.last.id !=
+                          (history.unread.lastOrNull ??
+                                  history.messages.lastOrNull)
+                              ?.id &&
+                      (page.last.isProgress || page.last.role == 'activity')))
+            followProgress();
+          history.live = live;
+          _syncPreviews(page);
+          history.mergeSnapshot(
+            page,
+            result['older_cursor'] as String?,
+            atBottom: atBottom,
+          );
         }
-        if (first || earlier) older = result['older_cursor'] as String?;
         if (!quiet) failure = null;
       });
+      if (first) _rememberConversation(remote);
     } catch (error) {
-      if (mounted && !quiet) setState(() => failure = error);
+      if (mounted && (!quiet || !earlier)) {
+        setState(() {
+          if (!earlier) currentAccess = ui.SessionAccess.unknown;
+          if (!quiet) failure = error;
+        });
+      }
     } finally {
-      reading = false;
-      if (mounted) traceRevision.value++;
+      if (mounted) {
+        setState(() {
+          reading = false;
+          loadingEarlier = false;
+        });
+        traceRevision.value++;
+      }
     }
+  }
+
+  void _rememberConversation(SessionThread selected) {
+    final page = widget;
+    final device = page.transport.device;
+    final key = page.store.key(device, page.project.id, selected.id);
+    final route = ModalRoute.of(context);
+    if (route != null && route.isCurrent) {
+      ui.ConversationOpened(
+        route,
+        {
+          'lan': true,
+          'thread': selected.id,
+          'device': device.proxyID,
+          'certificate': device.certificate,
+          'origin': device.origin.toString(),
+          'project': page.project.id,
+          'source': ?page.sourceLabel,
+        },
+        (latest) {
+          if (mounted && thread?.id == selected.id) {
+            unawaited(load(initial: latest));
+            unawaited(refreshQueue());
+          }
+        },
+      ).dispatch(context);
+    }
+    ui.AgmaWorkspace.of(context)?.remember(
+      context,
+      id: (page.store, device.proxyID, page.project.id, selected.id),
+      title: selected.title,
+      source: [device.label, page.project.title].join(' · '),
+      available: () => page.store.devices.any(
+        (saved) => saved.token == device.token && saved.origin == device.origin,
+      ),
+      hasDraft: () => page.store.drafts[key]?.isNotEmpty == true,
+      reopen: (_) => Conversation(
+        page.store,
+        page.transport,
+        page.project,
+        selected,
+        sourceLabel: page.sourceLabel,
+      ),
+    );
   }
 
   Future<void> saveDraft(String value) async {
@@ -1500,6 +1765,7 @@ class _ConversationState extends State<Conversation> {
 
   bool get attachmentEnabled =>
       supportsAttachments &&
+      !isSteering &&
       canWrite &&
       pending == null &&
       !sending &&
@@ -1585,6 +1851,15 @@ class _ConversationState extends State<Conversation> {
         ? const <DraftAttachment>[]
         : List<DraftAttachment>.of(attachments);
     final inheritSettings = isSteering || usesDesktopSettings;
+    String? host;
+    if (!recover && !isSteering) {
+      if (thread == null && widget.project.desktopExecution) {
+        host = executionHost;
+      } else if (thread?.executionHost == 'available') {
+        host = await ui.chooseExecutionHost(context);
+        if (!mounted || host == null || sending) return;
+      }
+    }
     final action = recover
         ? pending
         : PendingText.begin(
@@ -1596,7 +1871,8 @@ class _ConversationState extends State<Conversation> {
             permission: isSteering
                 ? null
                 : selectedDshPermission ?? selectedPermission?.name,
-            steerTurn: null,
+            steerTurn: draftSteerTurn,
+            executionHost: host,
             attachments: files.map((file) => file.id).toList(),
           );
     if (action == null ||
@@ -1614,6 +1890,7 @@ class _ConversationState extends State<Conversation> {
       sending = true;
       failure = null;
       notice = null;
+      _failedSubmission = null;
     });
     try {
       for (final file in files) {
@@ -1626,6 +1903,7 @@ class _ConversationState extends State<Conversation> {
         if (!recover) store.pending.remove(key);
         rethrow;
       }
+      final previousUser = _lastUser?.id;
       final receipt = await action.deliver(widget.transport, recover: recover);
       if (receipt.threadID != null &&
           action.thread != null &&
@@ -1682,12 +1960,15 @@ class _ConversationState extends State<Conversation> {
           );
         }
         if (receipt.accepted) {
+          rememberUpload(action.id, files);
+          if (!recover && receipt.state != 'interrupted') {
+            _previewAccepted(action, files, previousUser);
+          }
           selectedModel = null;
           selectedReasoning = null;
           selectedPermission = null;
           selectedDshPermission = null;
           draftSteerTurn = null;
-          queueSelected = false;
           attachments.clear();
           input.clear();
         }
@@ -1700,10 +1981,7 @@ class _ConversationState extends State<Conversation> {
                   )
                 : context.agmaText('已进入 Codex 队列', 'Added to the Codex queue'),
           'steered' => context.agmaText('已引导当前执行', 'Sent to the current turn'),
-          'submitted' =>
-            context.agmaUsesChinese
-                ? '已提交给 ${widget.project.hostName}'
-                : 'Submitted to ${widget.project.hostName}',
+          'submitted' => null,
           'has_reply' => null,
           'interrupted' => context.agmaText('已停止执行', 'Execution stopped'),
           'created' => context.agmaText(
@@ -1719,11 +1997,16 @@ class _ConversationState extends State<Conversation> {
             'Submission failed. Your draft was saved.',
           ),
         };
+        if (receipt.state == 'failed') {
+          _failedSubmission = notice;
+          notice = null;
+        }
       });
       await load();
       await refreshQueue();
       if (receipt.accepted && mounted) {
-        latest();
+        showUnread();
+        if (_previews.isNotEmpty) refreshAfterSend();
         if (failure == null &&
             const {
               'submitted',
@@ -1746,19 +2029,25 @@ class _ConversationState extends State<Conversation> {
     child: Text(context.agmaText('查询原请求状态', 'Check original request')),
   );
 
-  Widget banners({bool showRecovery = true}) => Column(
+  Widget banners({bool showRecovery = true, bool showFailure = true}) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
+      if (_failedSubmission case final message?)
+        ui.DirectoryNotice(
+          text: message,
+          onClose: () => setState(() => _failedSubmission = null),
+        ),
       if (notice != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
           child: Semantics(liveRegion: true, child: Text(notice!)),
         ),
-      if (failure != null)
+      if (showFailure && failure != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
           child: ui.DirectoryNotice(
             text: errorText(failure, chinese: context.agmaUsesChinese),
+            onClose: _closeFailure,
             onRetry: sending || pending == null
                 ? null
                 : () => send(recover: true),
@@ -1792,12 +2081,11 @@ class _ConversationState extends State<Conversation> {
     ],
   );
 
-  Future<Json> settings(String method) async {
+  Future<Json> settings(String method, {String? model}) async {
     try {
       return await widget.transport.invoke(method, {
         ...scope,
-        if (method == 'reasoning.list' && selectedModel != null)
-          'model': selectedModel,
+        if (method == 'reasoning.list') 'model': ?model,
       });
     } on SessionFailure catch (error) {
       throw _SettingsFailure(error);
@@ -1811,6 +2099,7 @@ class _ConversationState extends State<Conversation> {
     compact: true,
     creating: creating,
     steering: isSteering,
+    current: currentAccess,
     selected: widget.project.isDsh
         ? ui.ChatPermission.fromDSH(selectedDshPermission)
         : selectedPermission == null
@@ -1851,31 +2140,15 @@ class _ConversationState extends State<Conversation> {
   );
 
   Widget modelPicker({required bool creating}) => ModelPicker(
-    alignment: widget.project.isDsh
-        ? AlignmentDirectional.centerStart
-        : AlignmentDirectional.centerEnd,
-    compact: widget.project.isDsh ? !creating : false,
     harness: widget.project.isDsh,
     creating: creating,
     steering: isSteering || usesDesktopSettings,
     current: thread?.model,
     selected: selectedModel,
+    currentEffort: thread?.reasoning,
+    selectedEffort: usesDesktopSettings ? null : selectedReasoning,
     load: () => settings('models.list'),
-    onChanged: sending || pending != null || !canWrite
-        ? null
-        : (model) => setState(() {
-            if (selectedModel != model) selectedReasoning = null;
-            selectedModel = model;
-          }),
-  );
-
-  Widget reasoningPicker() => ui.ReasoningPicker(
-    iconOnly: false,
-    current: selectedModel == null || usesDesktopSettings
-        ? thread?.reasoning
-        : null,
-    selected: usesDesktopSettings ? null : selectedReasoning,
-    load: () => settings('reasoning.list'),
+    loadEfforts: (model) => settings('reasoning.list', model: model),
     onChanged:
         sending ||
             pending != null ||
@@ -1883,7 +2156,10 @@ class _ConversationState extends State<Conversation> {
             isSteering ||
             usesDesktopSettings
         ? null
-        : (value) => setState(() => selectedReasoning = value),
+        : (model, effort) => setState(() {
+            selectedModel = model;
+            selectedReasoning = effort;
+          }),
   );
 
   Future<void> refreshQueue() async {
@@ -1901,20 +2177,15 @@ class _ConversationState extends State<Conversation> {
               : context.agmaText('原执行已结束。', 'The original run has ended.');
           stoppingTurn = null;
         }
-        if (activeTurn != next) {
-          queueSelected = next != null;
-          if (draftSteerTurn != null && draftSteerTurn != next) {
-            draftSteerTurn = null;
-          }
-        } else if (next != null && !isSteering) {
-          queueSelected = true;
-        }
         activeTurn = next;
         supportsQueue = data['supports_queue'] == true;
         supportsStop = data['can_stop'] == true;
         queue
           ..clear()
           ..addAll(rows(data, 'items', QueuedText.parse));
+        for (final item in queue) {
+          _previews.remove(item.id)?.expiry.cancel();
+        }
       });
     } on SessionFailure {
       // The next poll refreshes the queue on reconnection.
@@ -1931,7 +2202,6 @@ class _ConversationState extends State<Conversation> {
         selection: TextSelection.collapsed(offset: item.text.length),
       );
     });
-    composerFocus.requestFocus();
   }
 
   void finishEdit() {
@@ -1984,13 +2254,8 @@ class _ConversationState extends State<Conversation> {
     final target = desktopTurn ?? activeTurn;
     final pendingChange =
         conversion ??
-        (item != null && item.canEdit && target != null
-            ? QueueConversion(
-                item.id,
-                item.text,
-                target,
-                desktop: desktopTurn != null,
-              )
+        (item != null && target != null
+            ? QueueConversion(item.id, target)
             : null);
     if (pendingChange == null) return;
     setState(() {
@@ -2000,90 +2265,32 @@ class _ConversationState extends State<Conversation> {
     });
     try {
       await store.save();
-      final pendingSteer = store.pending[key];
-      if (!pendingChange.desktop &&
-          pendingSteer != null &&
-          pendingSteer.steerTurn == pendingChange.turn) {
-        final steered = await pendingSteer.deliver(
-          widget.transport,
-          recover: true,
-        );
-        if (steered.threadID != thread?.id || steered.state != 'steered') {
-          throw const SessionFailure('BAD_RESPONSE');
-        }
-        store.pending.remove(key);
-        store.conversions.remove(key);
-        await store.save();
-        if (mounted) {
-          setState(() => notice = null);
-          unawaited(load(quiet: true));
-        }
-        return;
-      }
       final reply = await widget.transport.invoke('messages.queue', {
         ...scope,
         'request_id': pendingChange.id,
-        'decision': pendingChange.desktop ? 'steer' : 'withdraw',
+        'decision': 'steer',
         'turn_id': pendingChange.turn,
       });
       final receipt = TextReceipt.parse(reply, pendingChange.id);
-      final expected = pendingChange.desktop ? 'steered' : 'withdrawn';
-      if (receipt.threadID != thread?.id || receipt.state != expected) {
+      if (receipt.threadID != thread?.id || receipt.state != 'steered') {
         throw const SessionFailure('BAD_RESPONSE');
       }
-      if (pendingChange.desktop) {
-        store.conversions.remove(key);
-        try {
-          await store.save();
-        } catch (_) {
-          store.conversions[key] = pendingChange;
-          rethrow;
-        }
-        if (mounted) {
-          setState(() => notice = null);
-          unawaited(load(quiet: true));
-        }
-        return;
-      }
-      final action = PendingText.begin(
-        widget.project.id,
-        thread?.id,
-        pendingChange.text,
-        steerTurn: pendingChange.turn,
-      );
-      store.pending[key] = action;
-      try {
-        await store.save();
-      } catch (_) {
-        store.pending.remove(key);
-        rethrow;
-      }
-      final steered = await action.deliver(widget.transport, recover: false);
-      if (steered.threadID != thread?.id || steered.state != 'steered') {
-        throw const SessionFailure('BAD_RESPONSE');
-      }
-      store.pending.remove(key);
       store.conversions.remove(key);
       try {
         await store.save();
       } catch (_) {
-        store.pending[key] = action;
         store.conversions[key] = pendingChange;
         rethrow;
       }
       if (mounted) {
-        setState(() => notice = null);
+        setState(() {
+          notice = null;
+          queue.removeWhere((row) => row.id == pendingChange.id);
+        });
         unawaited(load(quiet: true));
       }
     } on SessionFailure catch (error) {
-      if (error.fromHost &&
-          (error.code == 'TURN_CHANGED' ||
-              (pendingChange.desktop &&
-                  const {
-                    'QUEUE_STEER_UNAVAILABLE',
-                    'QUEUE_MESSAGE_MOVED',
-                    'REQUEST_NOT_FOUND',
-                  }.contains(error.code)))) {
+      if (error.fromHost && error.code != 'QUEUE_STEER_PENDING') {
         store.conversions.remove(key);
         await store.save();
       }
@@ -2098,57 +2305,14 @@ class _ConversationState extends State<Conversation> {
     }
   }
 
-  Future<void> selectSendMode({String? turn, bool queue = false}) async {
-    setState(() {
-      draftSteerTurn = turn;
-      queueSelected = queue;
-    });
+  Future<void> selectSteering(String? turn) async {
+    setState(() => draftSteerTurn = turn);
     try {
       await widget.store.save();
     } catch (error) {
       if (mounted) setState(() => failure = error);
     }
   }
-
-  Widget sendModes() => ValueListenableBuilder<TextEditingValue>(
-    valueListenable: input,
-    builder: (context, value, child) {
-      if (value.text.trim().isEmpty && attachments.isEmpty) {
-        return const SizedBox.shrink();
-      }
-      if (!requiresMode && !isSteering) {
-        return const SizedBox.shrink();
-      }
-      if (isSteering && (!canSteer || activeTurn != draftSteerTurn)) {
-        return Row(
-          children: [
-            Expanded(
-              child: Text(
-                context.agmaText(
-                  '原轮次已无法引导',
-                  'The previous turn can no longer be steered',
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: sending ? null : () => selectSendMode(),
-              child: Text(context.agmaText('更改发送方式', 'Change send mode')),
-            ),
-          ],
-        );
-      }
-      return ui.ConversationSendModes(
-        steering: isSteering,
-        queued: !isSteering && (!requiresMode || supportsQueue),
-        canSteer: canSteer,
-        canQueue: supportsQueue || !requiresMode,
-        onSteer: sending
-            ? null
-            : (selected) => selectSendMode(turn: selected ? activeTurn : null),
-        onQueue: sending ? null : (_) => selectSendMode(queue: true),
-      );
-    },
-  );
 
   Future<void> openLink(Uri uri) => widget.store.platform.openMessageLink(uri);
 
@@ -2303,8 +2467,7 @@ class _ConversationState extends State<Conversation> {
         result = await readMessageChunk(message, result.offset!, result.cursor);
         text.write(result.text);
       }
-      body = text.toString();
-      if (message.role == 'user') body = codexUserMessageText(body);
+      body = message.presentText(text.toString());
     }
     return copyConversationText(body, message.files.map((file) => file.name));
   }
@@ -2315,9 +2478,7 @@ class _ConversationState extends State<Conversation> {
         builder: (_) => ui.LongMessagePage(
           read: (offset, cursor) => readMessageChunk(message, offset, cursor),
           present: (text, partial) => (
-            text: message.role == 'user'
-                ? codexUserMessageText(text, truncated: partial)
-                : text,
+            text: message.presentText(text, partial: partial),
             files: [
               for (final file in message.files)
                 (name: file.name, reference: Uri.file(file.reference)),
@@ -2347,6 +2508,13 @@ class _ConversationState extends State<Conversation> {
         ),
       ),
       if (widget.project.isDsh) const ui.HarnessNewConversationNotice(),
+      if (widget.project.desktopExecution)
+        ui.ExecutionPicker(
+          value: executionHost,
+          onChanged: sending || pending != null
+              ? null
+              : (value) => setState(() => executionHost = value),
+        ),
     ],
     settings: pending == null || sending
         ? ui.ConversationSettingsRow(
@@ -2355,7 +2523,6 @@ class _ConversationState extends State<Conversation> {
             attachment: supportsAttachments ? attachmentMenu() : null,
             permission: permissionPicker(creating: true),
             model: modelPicker(creating: true),
-            reasoning: reasoningPicker(),
           )
         : null,
     attachmentChips: attachments.isEmpty ? null : attachmentChips(),
@@ -2386,14 +2553,6 @@ class _ConversationState extends State<Conversation> {
       ),
     ],
   );
-
-  void latest() {
-    if (unread) setState(() => unread = false);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && scroll.hasClients) scroll.jumpTo(0);
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
-  }
 
   Future<void> stopTurn() async {
     final turn = activeTurn;
@@ -2444,6 +2603,7 @@ class _ConversationState extends State<Conversation> {
       key: ValueKey('queue:${item.id}'),
       body: item.text,
       files: item.files,
+      previews: uploadPreview(item.id),
       status: context.agmaText('已进入 Codex 队列', 'Added to the Codex queue'),
       editable: item.canEdit,
       edit: available ? () => startEdit(item) : null,
@@ -2467,6 +2627,7 @@ class _ConversationState extends State<Conversation> {
     return steps;
   }
 
+  @override
   void openCommand(String id) {
     final request = {...scope, 'message_id': id};
     final cursors = <(String, int), String>{};
@@ -2495,365 +2656,142 @@ class _ConversationState extends State<Conversation> {
   bool get loadsTraceDetails =>
       historyMethod == 'threads.read_progress' && !widget.project.isDsh;
 
-  void openTrace() {
-    FocusScope.of(context).unfocus();
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => ui.ConversationTracePage(
-          body: ValueListenableBuilder(
-            valueListenable: traceRevision,
-            builder: (context, _, _) => Column(
-              children: [
-                if (failure case final error?)
-                  ui.DirectoryNotice(
-                    text: errorText(error, chinese: context.agmaUsesChinese),
-                    onRetry: () => load(),
-                  ),
-                Expanded(
-                  child: ui.ConversationTraceList(
-                    messages: messages.values.toList(growable: false),
-                    scroll: traceScroll,
-                    details: traceDetails,
-                    read: loadsTraceDetails ? readTraceDetails : null,
-                    openCommand: openCommand,
-                    more: older != null,
-                    loading: reading,
-                    loadEarlier: () => load(earlier: true),
-                    readFull: (id) => readMessageText(messages[id]!),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  @override
+  bool get canReuseMessage =>
+      canWrite &&
+      !sending &&
+      !picking &&
+      !workingQueue &&
+      !isSteering &&
+      pending == null &&
+      conversion == null &&
+      editing == null &&
+      attachments.isEmpty &&
+      input.text.isEmpty;
 
-  Widget chat(BuildContext context, SessionThread selected) {
-    final all = messages.values.toList(growable: false);
-    final ordered = <SessionMessage>[];
-    final groups = <String, List<TimelineStep>>{};
-    final durations = <String, int>{};
-    final firstWork = <String, String>{};
-    for (final message in all) {
-      if (message.turn case final turn?) {
-        if (message.runDurationMs case final ms?) durations[turn] = ms;
-        if (message.role != 'user') {
-          firstWork.putIfAbsent(turn, () => message.id);
-        }
-      }
-      if (message.step case final step?) {
-        final prior = ordered.lastOrNull;
-        final group = prior?.turn == message.turn ? groups[prior?.id] : null;
-        if (group != null) {
-          group.add(step);
-          continue;
-        }
-        groups[message.id] = [step];
-      }
-      ordered.add(message);
-    }
-    final queued = List<QueuedText>.of(queue);
-    final usage = unread ? null : harnessUsage;
-    final usageCount = usage == null ? 0 : 1;
-    final footerCount = queued.length + usageCount;
-    const usageKey = ValueKey('harness-usage-footer');
-    final history = ordered.isEmpty && footerCount == 0 && older == null
-        ? Center(
-            child: reading
-                ? ui.ConversationLoading(
-                    label: context.agmaText('正在载入会话', 'Loading conversation'),
-                  )
-                : ui.EmptyStateNotice(
-                    icon: Icons.chat_bubble_outline_rounded,
-                    title: context.agmaText(
-                      '此会话暂无可显示的文字',
-                      'No messages to display',
-                    ),
-                    body: context.agmaText(
-                      '可以下拉刷新，或从右上角重新读取。',
-                      'Pull to refresh, or reload from the menu.',
-                    ),
-                  ),
-          )
-        : ui.ConversationTimeline(
-            scroll: scroll,
-            itemCount: ordered.length + footerCount + (older == null ? 0 : 1),
-            findChildIndexCallback: (key) {
-              if (key == usageKey) return usage == null ? null : 0;
-              if (key is! ValueKey<String>) return null;
-              final queueIndex = queued.indexWhere(
-                (item) => 'queue:${item.id}' == key.value,
-              );
-              if (queueIndex >= 0) return footerCount - queueIndex - 1;
-              final index = ordered.indexWhere(
-                (message) => message.id == key.value,
-              );
-              return index < 0
+  @override
+  void saveText(String text) => unawaited(saveDraft(text));
+
+  ui.MessageContent _content(BuildContext context, SessionMessage message) =>
+      ui.MessageContent(
+        body: message.traceText,
+        timestamp: message.timestamp,
+        files: [
+          for (final file in message.files)
+            (name: file.name, reference: Uri.file(file.reference)),
+        ],
+        imageCount: message.imageCount,
+        copy: () => readMessageText(message),
+        expand: () => expandMessage(message),
+        openLink: openLink,
+        openFile: (uri) => openConversationLink(message, uri),
+        loadImage: (uri) => messageImage(message, uri),
+        loadNative: (index) => nativeMessageImage(message, index),
+      );
+
+  Widget chat(
+    BuildContext context,
+    SessionThread selected,
+  ) => ui.ConversationView<SessionMessage>(
+    session: this,
+    title: selected.title,
+    subtitle: [
+      widget.sourceLabel ?? widget.project.hostName,
+      widget.project.title,
+    ].join(' · '),
+    hostName: widget.project.hostName,
+    content: _content,
+    nativeID:
+        selected.nativeID ??
+        (widget.project.isDsh
+            ? (isCLIProject(widget.project)
                   ? null
-                  : footerCount + ordered.length - index - 1;
-            },
-            onScroll: (notification) {
-              if (notification is ScrollEndNotification &&
-                  notification.metrics.pixels <= 1 &&
-                  unread) {
-                setState(() => unread = false);
-              }
-              return false;
-            },
-            itemBuilder: (context, index) {
-              if (usage != null && index == 0) {
-                return ui.HarnessUsageFooter(key: usageKey, usage: usage);
-              }
-              if (index < footerCount) {
-                return queuedMessage(context, queued[footerCount - index - 1]);
-              }
-              final row = index - footerCount;
-              if (row == ordered.length) {
-                return Center(
-                  child: TextButton(
-                    onPressed: () => load(earlier: true),
-                    child: Text(
-                      context.agmaText('加载更早消息', 'Load earlier messages'),
-                    ),
-                  ),
-                );
-              }
-              final position = ordered.length - row - 1;
-              final message = ordered[position];
-              final duration = firstWork[message.turn] == message.id
-                  ? durations[message.turn]
-                  : null;
-              Widget withRunTime(Widget child) {
-                if (duration == null) return child;
-                return Column(
-                  key: ValueKey(message.id),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ui.TimelineRunTime(milliseconds: duration),
-                    child,
-                  ],
-                );
-              }
-
-              if (groups[message.id] case final steps?) {
-                return withRunTime(
-                  ui.TimelineActivities(
-                    key: ValueKey(message.id),
-                    items: steps,
-                    read: loadsTraceDetails ? readTraceDetails : null,
-                    openCommand: openCommand,
-                  ),
-                );
-              }
-              final own = message.role == 'user';
-              final body = message.traceText;
-              final prior = position == 0 ? null : ordered[position - 1];
-              return withRunTime(
-                ui.MessageFrame(
-                  key: ValueKey(message.id),
-                  own: own,
-                  grouped:
-                      prior?.role == message.role &&
-                      prior?.turn == message.turn,
-                  timestamp: message.timestamp,
-                  readText: body.isNotEmpty || message.files.isNotEmpty
-                      ? () => readMessageText(message)
-                      : null,
-                  children: [
-                    if (body.isNotEmpty)
-                      Semantics(
-                        label: own
-                            ? context.agmaText('你', 'You')
-                            : widget.project.hostName,
-                        child: ui.MessageBody(
-                          text: body,
-                          openLink: openLink,
-                          openFile: (uri) => openConversationLink(message, uri),
-                          loadImage: (uri) => messageImage(message, uri),
-                          isOwnMessage: own,
-                          isProgress: message.progress,
-                          selectable: !own,
-                        ),
-                      ),
-                    for (final file in message.files)
-                      if (ui.isImageFile(file.name))
-                        ui.ChatImage(
-                          key: ValueKey((message.id, file.reference)),
-                          label: file.name,
-                          load: () =>
-                              messageImage(message, Uri.file(file.reference)),
-                        )
-                      else
-                        ui.MessageFileLink(
-                          name: file.name,
-                          open: () => openConversationLink(
-                            message,
-                            Uri.file(file.reference),
-                          ),
-                        ),
-                    if (message.imageCount > 0)
-                      ui.NativeMessageImages(
-                        messageID: message.id,
-                        count: message.imageCount,
-                        load: (index) => nativeMessageImage(message, index),
-                      ),
-                    if (message.truncated)
-                      TextButton(
-                        onPressed: () => expandMessage(message),
-                        child: Text(
-                          context.agmaText('展开长消息', 'Expand long message'),
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            },
-          );
-    return ui.ConversationPage(
-      title: ui.ConversationTitle(
-        selected.title,
-        [
-          widget.sourceLabel ?? widget.project.hostName,
-          widget.project.title,
-        ].join(' · '),
-      ),
-      actions: [
-        if (selected.status == 'running')
-          ui.RunningConversation(context.agmaText('执行中', 'Running')),
-        ui.ConversationActions(
-          nativeID:
-              selected.nativeID ??
-              (widget.project.isDsh
-                  ? (isCLIProject(widget.project)
-                        ? null
-                        : selected.id.split(':').last)
-                  : selected.id),
-          refreshEnabled: !reading,
-          watching: watch == null ? null : watch!.find(selected.id) != null,
-          stopEnabled: canStop ? stopEnabled : null,
-          onSelected: (choice) {
-            switch (choice) {
-              case 'trace':
-                openTrace();
-              case 'project-files':
-                openProjectFiles();
-              case 'stop':
-                unawaited(stopTurn());
-              case 'refresh':
-                unawaited(load());
-              case 'watch':
-                unawaited(toggleWatch(selected));
-            }
-          },
-        ),
-      ],
-      history: ui.ConversationViewport(
-        scroll: scroll,
-        hasUnread: () => unread,
-        latest: latest,
-        showUnread: latest,
-        child: history,
-      ),
-      afterHistory: [
-        if (canWrite && interactionCount > 0)
-          ui.PendingInteractionsButton(
+                  : selected.id.split(':').last)
+            : selected.id),
+    running: selected.status == 'running',
+    pendingStatus: pendingStatus,
+    pendingInteractions: canWrite && pendingStatus != null
+        ? ui.PendingInteractions(
             count: interactionCount,
             read: () => widget.transport.invoke('interactions.list', scope),
-            submit: (choice) => widget.transport.invoke(
-              'interactions.respond',
-              {...scope, ...choice},
-            ),
+            submit: (choice) => widget.transport.invoke('interactions.respond', {
+              ...scope,
+              ...choice,
+            }),
             onDismiss: () => load(),
             failureText: (context, error) =>
                 errorText(error, chinese: context.agmaUsesChinese),
-          ),
-        banners(),
-        if (canWrite || pending != null || input.text.isNotEmpty) ...[
-          if (editing == null && attachments.isNotEmpty) attachmentChips(),
-          ui.ConversationComposer(
-            controller: input,
-            focusNode: composerFocus,
+          )
+        : null,
+    desktop: canWrite && !widget.project.isDsh && !isCLIProject(widget.project)
+        ? (check) => widget.transport.invoke(
+            check ? 'threads.desktop_status' : 'threads.open_desktop',
+            scope,
+          )
+        : null,
+    leave: canWrite && !widget.project.isDsh
+        ? () => widget.transport.invoke('threads.leave', scope)
+        : null,
+    hasUnsentWork:
+        sending ||
+        pending != null ||
+        picking ||
+        attachments.isNotEmpty ||
+        editing != null ||
+        workingQueue ||
+        conversion != null,
+    refresh: () => load(),
+    openFiles: openProjectFiles,
+    watching: watch == null ? null : watch!.find(selected.id) != null,
+    toggleWatch: () => toggleWatch(selected),
+    stop: canStop ? stopTurn : null,
+    stopping: !stopEnabled,
+    loading: reading,
+    loadingEarlier: loadingEarlier,
+    usage: harnessUsage,
+    contextWindow: contextWindow,
+    outgoing: [
+      for (final item in queue) queuedMessage(context, item),
+      for (final entry in _previews.entries)
+        ui.OutgoingConversationMessage(
+          key: ValueKey('sync:' + entry.key),
+          body: entry.value.text,
+          files: entry.value.files,
+          previews: uploadPreview(entry.key),
+          status: '',
+        ),
+    ],
+    notices: [
+      banners(showFailure: false),
+    ],
+    composer: !canWrite && pending == null && input.text.isEmpty
+        ? null
+        : ui.ConversationInput(
+            sending: sending,
+            ready: readyToSend,
+            hasAttachments: attachments.isNotEmpty,
+            send: picking ? null : send,
             editing: editing != null,
             readOnly:
                 sending || pending != null || conversion != null || !canWrite,
-            onChanged: saveDraft,
-            onSubmitted: (_) {
-              if (canWrite && pending == null) unawaited(send());
-            },
             cancelEdit: workingQueue ? null : finishEdit,
             saveEdit: workingQueue ? null : send,
+            chips: attachments.isEmpty ? null : attachmentChips(),
+            activeTurn: canSteer && !stopping && stoppingTurn == null
+                ? activeTurn
+                : null,
+            steeringTurn: draftSteerTurn,
+            selectSteering: pending == null && !workingQueue && !picking
+                ? selectSteering
+                : null,
             settings: ui.ConversationSettingsRow(
               harness: widget.project.isDsh,
               attachment: supportsAttachments ? attachmentMenu() : null,
-              permission: pending == null ? permissionPicker() : null,
+              permission: permissionPicker(),
               model: pending == null ? modelPicker(creating: false) : null,
-              reasoning: pending == null ? reasoningPicker() : null,
-              action: ValueListenableBuilder<TextEditingValue>(
-                valueListenable: input,
-                builder: (context, value, _) {
-                  final hasDraft =
-                      value.text.trim().isNotEmpty || attachments.isNotEmpty;
-                  final sendButton = ui.SendArrow(
-                    tooltip: sending
-                        ? context.agmaText('发送中', 'Sending')
-                        : hasDraft && !readyToSend
-                        ? context.agmaText(
-                            '等待本轮结束',
-                            'Wait for this turn to finish',
-                          )
-                        : context.agmaText('发送追加消息', 'Send follow-up'),
-                    working: sending,
-                    send:
-                        sending ||
-                            pending != null ||
-                            !canWrite ||
-                            picking ||
-                            !readyToSend ||
-                            !hasDraft
-                        ? null
-                        : send,
-                  );
-                  final blocked = hasDraft && !readyToSend && !sending;
-                  final controls = canStop && !sending && !hasDraft
-                      ? ui.StopConversationButton(
-                          onPressed: stopEnabled ? stopTurn : null,
-                        )
-                      : sendButton;
-                  if (!blocked) return controls;
-                  return Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 120),
-                        child: Text(
-                          context.agmaText(
-                            '等待本轮结束',
-                            'Wait for this turn to finish',
-                          ),
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ),
-                      controls,
-                    ],
-                  );
-                },
-              ),
             ),
           ),
-          if (MediaQuery.viewInsetsOf(context).bottom == 0)
-            ui.TimelineHistoryStats(all),
-        ] else
-          Padding(
-            padding: EdgeInsets.all(12),
-            child: Text(
-              context.agmaText('此会话为只读', 'This conversation is read only'),
-            ),
-          ),
-      ],
-    );
-  }
+  );
 
   @override
   Widget build(BuildContext context) => ui.ConversationTheme(
@@ -2903,19 +2841,9 @@ class QueuedText {
 }
 
 class QueueConversion {
-  const QueueConversion(this.id, this.text, this.turn, {this.desktop = false});
-  factory QueueConversion.parse(Json json) => QueueConversion(
-    field(json, 'id'),
-    field(json, 'text'),
-    field(json, 'turn'),
-    desktop: json['desktop'] == true,
-  );
-  final String id, text, turn;
-  final bool desktop;
-  Json toJson() => {
-    'id': id,
-    'text': text,
-    'turn': turn,
-    if (desktop) 'desktop': true,
-  };
+  const QueueConversion(this.id, this.turn);
+  factory QueueConversion.parse(Json json) =>
+      QueueConversion(field(json, 'id'), field(json, 'turn'));
+  final String id, turn;
+  Json toJson() => {'id': id, 'turn': turn};
 }

@@ -166,14 +166,29 @@ class LanClient {
 
   Future<({int version, String label, String remark})> hostInfo(
     LanDevice device,
+  ) => _hostInfo(device, const Duration(seconds: 22));
+
+  Future<({int version, String label, String remark})> probe(
+    LanDevice device,
+  ) => _hostInfo(device, const Duration(milliseconds: 1500));
+
+  Future<({int version, String label, String remark})> _hostInfo(
+    LanDevice device,
+    Duration timeout,
   ) async {
-    final data = await _call(
-      device.origin,
-      device.certificate,
-      device.token,
-      'GET',
-      '/agma/lan/v1/device',
-    );
+    final data =
+        await _call(
+          device.origin,
+          device.certificate,
+          device.token,
+          'GET',
+          '/agma/lan/v1/device',
+          null,
+          timeout,
+        ).timeout(
+          timeout,
+          onTimeout: () => throw const SessionFailure('NETWORK_ERROR'),
+        );
     if (data['status'] != 'approved' || data['proxy_id'] != device.proxyID) {
       throw const SessionFailure('PAIRING_INVALID');
     }
@@ -219,6 +234,7 @@ class LanClient {
     String verb,
     String path, [
     Json? body,
+    Duration timeout = const Duration(seconds: 22),
   ]) async {
     final HttpClient client;
     try {
@@ -235,14 +251,15 @@ class LanClient {
           '-----BEGIN CERTIFICATE-----\n$lines\n-----END CERTIFICATE-----\n',
         ),
       );
-      client = HttpClient(context: trust)..findProxy = (_) => 'DIRECT';
+      client = HttpClient(context: trust)
+        ..connectionTimeout = const Duration(milliseconds: 1500)
+        ..findProxy = (_) => 'DIRECT';
     } on TlsException {
       throw const SessionFailure('PAIRING_INVALID');
     } on FormatException {
       throw const SessionFailure('PAIRING_INVALID');
     }
     try {
-      const timeout = Duration(seconds: 22);
       final request = await client
           .openUrl(verb, origin.resolve(path))
           .timeout(timeout);

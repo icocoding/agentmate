@@ -32,12 +32,14 @@ func (c *Content) UnmarshalJSON(data []byte) error {
 }
 
 type Item struct {
+	ImagePath      string    `json:"path,omitempty"`
 	ID             string    `json:"id"`
 	Type           string    `json:"type"`
 	Text           string    `json:"text"`
 	Phase          string    `json:"phase"`
 	ClientID       string    `json:"clientId"`
 	LegacyClientID string    `json:"clientUserMessageId"`
+	Summary        []Content `json:"summary,omitempty"`
 	Content        []Content `json:"content"`
 	Status         string    `json:"status"`
 	Duration       *int64    `json:"durationMs"`

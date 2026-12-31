@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -84,6 +85,9 @@ func (e *Engine) listProjects(device string, grants *map[string]Grant, v2 bool, 
 			break
 		}
 		row := map[string]any{"id": pr.ID, "label": e.ProjectLabel(pr), "section": pr.Section, "can_create": g.Create, "can_send": g.Send, "host": pr.Host}
+		if g.Create && pr.Host != "dsh" && !pr.Native.Remote && e.desktopQueue != nil && runtime.GOOS == "darwin" {
+			row["desktop_execution"] = true
+		}
 		if pr.SourceID != "" {
 			row["source_id"] = pr.SourceID
 		}
@@ -177,6 +181,8 @@ func (e *Engine) listThreads(ctx context.Context, device string, grants *map[str
 	rows := []map[string]any{}
 	response := map[string]any{}
 	prior := pageCursor{}
+	targets := make([]codex.WriterTarget, 0, limit(p.Limit, 35))
+	host := e.host.WriterHost()
 	for _, t := range threads {
 		cfg := e.threadGrant(t.ID)
 		if cfg.ID == "" {
@@ -192,8 +198,18 @@ func (e *Engine) listThreads(ctx context.Context, device string, grants *map[str
 		}
 		row := summary(t, cfg.Send && e.grant(grants, cfg.Project, v2).Send)
 		row["project_id"] = cfg.Project
+		target := codex.WriterTarget{Thread: t, Host: host}
+		if project, ok := e.project(cfg.Project); ok && project.Native.Remote {
+			target.Host = codex.WriterHost{}
+		}
+		targets = append(targets, target)
 		rows = append(rows, row)
 		prior = pageCursor{After: t.ID, Updated: t.UpdatedAt}
+	}
+	for i, owner := range codex.WriterOwners(ctx, targets) {
+		if owner != "" {
+			rows[i]["writer_owner"] = owner
+		}
 	}
 	spaces := []map[string]string{}
 	for _, project := range e.projects {
@@ -262,7 +278,19 @@ func (e *Engine) read(ctx context.Context, device string, grants *map[string]Gra
 		return result
 	}
 	rows := []map[string]any{}
-	response := map[string]any{"thread": summary(thread, t.Send && g.Send)}
+	var snapshots []codex.LiveEvent
+	details := summary(thread, t.Send && g.Send)
+	if project, ok := e.project(t.Project); ok && !project.Native.Remote && e.desktopQueue != nil && t.Send && g.Send {
+		if host := codex.ExecutionHost(thread); host != "" {
+			details["execution_host"] = host
+		}
+	}
+	if v2 && p.Older == "" && t.Send && g.Send {
+		if mode := e.host.SessionPermission(thread); mode != "" {
+			details["permission_mode"] = mode
+		}
+	}
+	response := map[string]any{"thread": details}
 	if v2 && t.Send && g.Send && method != "threads.read" {
 		response["interaction_count"] = len(e.host.PendingInteractions(ctx, thread))
 	}
@@ -285,6 +313,11 @@ func (e *Engine) read(ctx context.Context, device string, grants *map[string]Gra
 			if p.Newer != "" && newer.After == id {
 				done = true
 				break
+			}
+			if timeline && p.Older == "" && thread.Status.Type == "active" && len(snapshots) < 8 {
+				if event := entry.Item.PendingEvent(entry.TurnID, id, entry.StartedAt, entry.CompletedAt); event != nil {
+					snapshots = append(snapshots, *event)
+				}
 			}
 			item := display(entry, v2)
 			if timeline {
@@ -332,6 +365,16 @@ func (e *Engine) read(ctx context.Context, device string, grants *map[string]Gra
 	}
 	slices.Reverse(rows)
 	response["items"] = rows
+	if timeline && p.Older == "" {
+		if w := e.host.ContextWindow(thread); w != nil {
+			response["context_window"] = w
+		}
+	}
+	if timeline && p.Older == "" && thread.Status.Type == "active" {
+		if live := codex.MergeLive(e.host.LiveEvents(t.ID), snapshots, ""); len(live) > 0 {
+			response["live_events"] = live
+		}
+	}
 	if p.Older == "" {
 		codex.MarkRead(ctx, e.host.Call, t.ID)
 	}

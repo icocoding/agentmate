@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import '../agentmate_sessions.dart' show Json, optionalCount;
 import 'language.dart';
 
@@ -73,19 +75,18 @@ class HarnessBalanceAction extends StatelessWidget {
   );
 }
 
-Future<void> _showHarnessBalance(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => const _BalanceSheet(),
-    );
+Future<void> _showHarnessBalance(BuildContext context) => showAgmaSheet<void>(
+  context: context,
+  useSafeArea: true,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (_) => const _BalanceSheet(),
+);
 
 Future<void> showHarnessUsage(
   BuildContext context,
   Json? usage,
-) => showModalBottomSheet<void>(
+) => showAgmaSheet<void>(
   context: context,
   useSafeArea: true,
   showDragHandle: true,

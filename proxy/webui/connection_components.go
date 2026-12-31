@@ -37,8 +37,11 @@ type DesktopService struct {
 }
 
 type DesktopServices struct {
-	ProxyID  string
-	Services []DesktopService
+	ProxyID    string
+	Services   []DesktopService
+	CheckedAt  string
+	Checking   bool
+	CanRefresh bool
 }
 
 type ACPToggle struct {

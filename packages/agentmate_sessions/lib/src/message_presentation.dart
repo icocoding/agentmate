@@ -14,6 +14,38 @@ final _codexRequestMarker = RegExp(
   multiLine: true,
 );
 final _blankLines = RegExp(r'^(?:[ \t]*\r?\n)+');
+final _browserCompletion = RegExp(
+  r'^[ \t]*(?:::|：：)browser-complete\{title=("(?:[^"\\]|\\.)*")\}[ \t]*$',
+);
+
+/// The browser reports its completion as a standalone directive. Preserve
+/// literal examples in fenced code and leave the stored message untouched.
+String codexAssistantMessageText(String text) {
+  if (!text.contains('browser-complete')) return text;
+  String? fence;
+  return text
+      .split('\n')
+      .map((line) {
+        final trimmed = line.trimLeft();
+        if (fence != null) {
+          if (trimmed.startsWith(fence!)) fence = null;
+          return line;
+        }
+        if (trimmed.startsWith('~~~') || trimmed.startsWith('```')) {
+          fence = trimmed.substring(0, 3);
+          return line;
+        }
+        final match = _browserCompletion.firstMatch(line.trimRight());
+        if (match == null) return line;
+        try {
+          final title = (jsonDecode(match[1]!) as String).trim();
+          return title.isEmpty ? line : title;
+        } on FormatException {
+          return line;
+        }
+      })
+      .join('\n');
+}
 
 String codexUserMessageText(String text, {bool truncated = false}) {
   if (_codexRequestHeader.hasMatch(text)) {

@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import 'permission_picker.dart';
 
 import '../agentmate_sessions.dart';
 
 import 'language.dart';
+
+export 'permission_picker.dart' show SessionAccess;
 
 enum ChatPermission {
   request(
@@ -103,18 +107,19 @@ class PermissionPicker extends StatelessWidget {
     this.readOnly = false,
     this.steering = false,
     this.harness = false,
-    this.previous,
+    this.current = SessionAccess.unknown,
     this.readOnlyTooltip,
   });
 
   final Future<Json> Function() load;
-  final ChatPermission? selected, previous;
+  final ChatPermission? selected;
+  final SessionAccess current;
   final ValueChanged<ChatPermission?>? onChanged;
   final bool creating, readOnly, steering, compact, harness;
   final String? readOnlyTooltip;
 
   Future<void> _open(BuildContext context) async {
-    final result = await showModalBottomSheet<({ChatPermission? mode})>(
+    final result = await showAgmaSheet<({ChatPermission? mode})>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -132,9 +137,7 @@ class PermissionPicker extends StatelessWidget {
         selected: selected == null
             ? null
             : CodexPermission.values.byName(selected!.name),
-        previous: previous == null
-            ? null
-            : CodexPermission.values.byName(previous!.name),
+        current: current,
         onChanged: onChanged == null
             ? null
             : (mode) => onChanged?.call(
@@ -146,38 +149,40 @@ class PermissionPicker extends StatelessWidget {
         steering: steering,
       );
     }
-    final mode = selected ?? previous;
+    final mode = selected;
     final colors = Theme.of(context).colorScheme;
-    if (compact && !readOnly && !steering && mode == null) {
+    final tooltip = readOnly
+        ? (readOnlyTooltip ??
+              context.agmaText('只读会话', 'Read-only conversation'))
+        : steering
+        ? context.agmaText(
+            '引导当前执行时沿用本轮权限',
+            'Steering uses this turn\'s permissions',
+          )
+        : harness
+        ? context.agmaText('设置 DSH 会话权限', 'Set DSH conversation permissions')
+        : context.agmaText('设置会话权限', 'Set conversation permissions');
+    if (compact) {
       return CompactPermissionButton(
-        tooltip: harness
-            ? context.agmaText(
-                '设置 DSH 会话权限',
-                'Set DSH conversation permissions',
-              )
-            : context.agmaText('设置会话权限', 'Set conversation permissions'),
-        label: context.agmaText('权限', 'Permissions'),
-        danger: mode?.fullAccess == true,
+        tooltip: tooltip,
+        locked: readOnly,
+        label: readOnly
+            ? context.agmaText('只读', 'Read only')
+            : creating
+            ? mode?.label(context)
+            : null,
+        access: creating ? SessionAccess.fromWire(mode?.wireValue) : current,
         selected: selected != null,
-        onPressed: onChanged == null ? null : () => _open(context),
+        onPressed: readOnly || steering || onChanged == null
+            ? null
+            : () => _open(context),
       );
     }
     return Tooltip(
-      message: readOnly
-          ? (readOnlyTooltip ??
-                context.agmaText('只读会话', 'Read-only conversation'))
-          : steering
-          ? context.agmaText(
-              '引导当前执行时沿用本轮权限',
-              'Steering uses this turn\'s permissions',
-            )
-          : harness
-          ? context.agmaText('设置 DSH 会话权限', 'Set DSH conversation permissions')
-          : context.agmaText('设置会话权限', 'Set conversation permissions'),
+      message: tooltip,
       child: TextButton.icon(
         style: TextButton.styleFrom(
           visualDensity: VisualDensity.compact,
-          padding: compact ? const EdgeInsets.symmetric(horizontal: 5) : null,
           foregroundColor: mode?.fullAccess == true
               ? colors.error
               : selected == null
@@ -225,7 +230,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
   Future<void> _choose(ChatPermission? mode) async {
     if (mode != null && mode.needsConfirmation) {
       final full = mode.fullAccess;
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showAgmaDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(
@@ -296,7 +301,12 @@ class _PermissionSheetState extends State<_PermissionSheet> {
             final available = snapshot.data?['available'] as Json?;
             final current =
                 ChatPermission.fromDSH(snapshot.data?['current'] as String?) ??
-                picker.previous;
+                switch (picker.current) {
+                  SessionAccess.workspace => ChatPermission.dshWorkspaceWrite,
+                  SessionAccess.readOnly => ChatPermission.dshReadOnly,
+                  SessionAccess.full => ChatPermission.dshFullAccess,
+                  _ => null,
+                };
             final modes = picker.harness
                 ? const [
                     ChatPermission.dshReadOnly,
@@ -359,8 +369,8 @@ class _PermissionSheetState extends State<_PermissionSheet> {
                                         ? '当前 · ${current.label(context)}'
                                         : 'Current · ${current.label(context)}')
                                   : (context.agmaUsesChinese
-                                        ? '上次选择 · ${current.label(context)}'
-                                        : 'Last selected · ${current.label(context)}'),
+                                        ? '当前会话 · ${current.label(context)}'
+                                        : 'Current session · ${current.label(context)}'),
                             ))
                     : Text(
                         !allowed && ready

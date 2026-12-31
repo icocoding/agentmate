@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:agentmate_device/agentmate_device.dart';
@@ -35,6 +36,8 @@ class ProjectPermissionTransport extends LanTransport {
     : super(const LanClient(), device, 2);
 
   bool canCreate = false;
+  String? writerOwner;
+  Completer<void>? refreshGate;
 
   @override
   Future<Json> invoke(
@@ -43,13 +46,19 @@ class ProjectPermissionTransport extends LanTransport {
     String? requestID,
   }) async {
     expect(method, 'threads.list');
-    expect(parameters['project_id'], 'dsh-project');
+    expect(
+      parameters['project_id'],
+      writerOwner == null ? 'dsh-project' : 'codex-project',
+    );
+    await refreshGate?.future;
     return {
       'threads': [
         {
           'id': 'native-thread',
           'title': 'Original conversation',
           'can_send': true,
+          if (writerOwner != null) 'writer_owner': writerOwner,
+          if (writerOwner != null) 'run_status': 'not_loaded',
         },
       ],
       'workspaces': [
@@ -252,7 +261,8 @@ class DesktopQueueTransport extends LanTransport {
             {
               'request_id': 'original-request',
               'text': 'Original queued message',
-              'can_edit': true,
+              'can_edit': false,
+              'files': ['original.png'],
               'desktop_steer_turn': 'desktop-turn',
             },
         ],
@@ -279,6 +289,19 @@ class DesktopQueueTransport extends LanTransport {
 }
 
 void main() {
+  test('browser completion shows the title only in assistant presentation', () {
+    const raw = '::browser-complete{title="Read the verification code"}';
+    const result = SessionMessage('1', 'assistant', raw);
+    expect(result.traceText, 'Read the verification code');
+    expect(result.text, raw);
+    expect(const SessionMessage('2', 'user', raw).traceText, raw);
+    expect(
+      result.presentText('Before\n$raw\nAfter'),
+      'Before\nRead the verification code\nAfter',
+    );
+    const sample = '```text\n$raw\n```';
+    expect(result.presentText(sample), sample);
+  });
   testWidgets('shared composer and new-chat field retain an oversized paste', (
     tester,
   ) async {
@@ -354,7 +377,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(transport.decisions, hasLength(1));
-      expect(store.conversions[key]?.desktop, isTrue);
+      expect(store.conversions[key]?.id, 'original-request');
+      expect(store.conversions[key]?.turn, 'desktop-turn');
       expect(store.drafts[key], 'Unsent draft stays in the composer');
 
       await tester.tap(
@@ -416,6 +440,17 @@ void main() {
   testWidgets(
     'Codex CLI opens message files and native photos without an upload menu',
     (tester) async {
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
       final transport = CLIFileTransport();
       final store = LocalState(TestDevice());
       const project = SessionProject('cli-example', 'CLI project', true);
@@ -432,21 +467,12 @@ void main() {
       expect(find.byTooltip('Add attachment'), findsNothing);
       await tester.tap(find.byTooltip('会话操作'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('原生会话 ID'));
+      await tester.tap(find.text('复制会话 ID'));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<SelectableText>(
-              find.descendant(
-                of: find.byType(AlertDialog),
-                matching: find.byType(SelectableText),
-              ),
-            )
-            .data,
-        'native-thread',
-      );
-      await tester.tap(find.text('关闭'));
-      await tester.pumpAndSettle();
+      expect(copied, 'native-thread');
+      expect(find.text('已复制会话 ID'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('native-thread'), findsNothing);
       final report = find.text("Remote report", findRichText: true);
       expect(report, findsOneWidget);
       await tester.tap(report);
@@ -548,6 +574,216 @@ void main() {
     expect(copied, '${MessagePresentationTransport.body}\nreport.txt');
   });
 
+  testWidgets('page content and loading state take turns during navigation', (
+    tester,
+  ) async {
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: agmaTheme(Brightness.light).copyWith(platform: platform),
+          home: const Scaffold(body: Text('Projects')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      navigator.currentState!.push<void>(
+        MaterialPageRoute(
+          builder: (_) => const Scaffold(body: LinearProgressIndicator()),
+        ),
+      );
+      await tester.pump();
+      final old = find.text('Projects');
+      final loading = find.byType(LinearProgressIndicator);
+      bool visible(Finder content) {
+        final fades = tester.widgetList<FadeTransition>(
+          find.ancestor(of: content, matching: find.byType(FadeTransition)),
+        );
+        expect(fades.length, greaterThanOrEqualTo(2));
+        return fades.every((fade) => fade.opacity.value > 0);
+      }
+
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(visible(old), isTrue);
+      expect(visible(loading), isFalse);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(visible(old), isFalse);
+      expect(visible(loading), isTrue);
+      await tester.pump(const Duration(milliseconds: 250));
+      navigator.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(visible(old), isFalse);
+      expect(visible(loading), isTrue);
+      await tester.pump(const Duration(milliseconds: 210));
+      expect(visible(old), isTrue);
+      expect(visible(loading), isFalse);
+      await tester.pumpAndSettle();
+      expect(old, findsOneWidget);
+      if (platform == TargetPlatform.iOS) {
+        navigator.currentState!.push<void>(
+          MaterialPageRoute(
+            builder: (_) => const Scaffold(body: Text('Detail')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final swipe = await tester.startGesture(const Offset(2, 220));
+        await swipe.moveBy(const Offset(160, 0));
+        await tester.pump();
+        await swipe.moveBy(const Offset(100, 0));
+        await tester.pump();
+        expect(navigator.currentState!.userGestureInProgress, isTrue);
+        final surfaces = tester.widgetList<DecoratedBox>(
+          find.ancestor(
+            of: find.text('Detail'),
+            matching: find.byType(DecoratedBox),
+          ),
+        );
+        expect(
+          surfaces.any((surface) {
+            final decoration = surface.decoration;
+            return decoration is BoxDecoration && decoration.color?.a == 1;
+          }),
+          isTrue,
+        );
+        await swipe.cancel();
+        await tester.pumpAndSettle();
+        await tester.flingFrom(
+          const Offset(4, 220),
+          const Offset(600, 0),
+          1500,
+        );
+        await tester.pumpAndSettle();
+        expect(old, findsOneWidget);
+        expect(find.text('Detail'), findsNothing);
+      }
+    }
+  });
+
+  testWidgets('directory scrolls behind the action and clears it at the end', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.systemGestureInsets = const FakeViewPadding(bottom: 42);
+    addTearDown(tester.view.reset);
+    const footer = SizedBox(height: 160, key: ValueKey('footer'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProjectDirectoryPage(
+          title: const Text('Projects'),
+          onRefresh: () async {},
+          rows: List.generate(40, (i) => ListTile(title: Text('Project $i'))),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final list = find.byType(AgmaDirectoryList);
+    expect(tester.getBottomLeft(list).dy, 844);
+    expect(
+      tester.getTopLeft(list).dy,
+      tester.getBottomLeft(find.byType(AppBar)).dy,
+    );
+    expect(
+      (tester.widget<SliverPadding>(find.byType(SliverPadding)).padding
+              as EdgeInsets)
+          .vertical,
+      greaterThan(42),
+    );
+    await tester.drag(list, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(find.widgetWithText(ListTile, 'Project 39')).dy,
+      778,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProjectDirectoryPage(
+          title: const Text('Projects'),
+          onRefresh: () async {},
+          rows: List.generate(40, (i) => ListTile(title: Text('Project $i'))),
+          footer: footer,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.byWidget(footer)).dy, 802);
+    expect(tester.getBottomLeft(list).dy, 844);
+    await tester.drag(list, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(find.widgetWithText(ListTile, 'Project 39')).dy,
+      tester.getTopLeft(find.byWidget(footer)).dy - 8,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProjectDirectoryPage(
+          title: const Text('Conversations'),
+          onRefresh: () async {},
+          rows: List.generate(40, (i) => ListTile(title: Text('Thread $i'))),
+          footer: StartConversationButton(onPressed: () {}, pending: false),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final button = find.byType(TextButton);
+    final bounds = tester.getRect(button);
+    expect(bounds.bottom, 790);
+    expect(bounds.right, 374);
+    expect(bounds.height, greaterThanOrEqualTo(48));
+    expect(
+      tester.widget<TextButton>(button).style!.backgroundColor!.resolve({}),
+      Colors.transparent,
+    );
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(tester.getBottomLeft(list).dy, 844);
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable))
+        .position;
+    await tester.dragFrom(Offset(48, bounds.center.dy), const Offset(0, -280));
+    await tester.pumpAndSettle();
+    expect(position.pixels, greaterThan(0));
+    expect(tester.getRect(button), bounds);
+    expect(tester.getBottomLeft(list).dy, 844);
+    await tester.drag(list, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(button), bounds);
+    expect(
+      tester.getBottomLeft(find.widgetWithText(ListTile, 'Thread 39')).dy,
+      bounds.top - 16,
+    );
+  });
+
+  testWidgets(
+    'the direct conversation list displays holder and host status independently',
+    (tester) async {
+      final transport = ProjectPermissionTransport(
+        LanDevice(
+          Uri.https('127.0.0.1'),
+          'certificate',
+          'token',
+          'proxy',
+          'Mac',
+        ),
+      )..writerOwner = 'desktop';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Threads(
+            LocalState(TestDevice()),
+            transport,
+            const SessionProject('codex-project', 'Codex', false),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('持有方 · Desktop'), findsOneWidget);
+      expect(find.text('运行状态待查'), findsOneWidget);
+      expect(find.text('运行中'), findsNothing);
+    },
+  );
+
   testWidgets('new conversation uses the latest Proxy permission', (
     tester,
   ) async {
@@ -570,9 +806,16 @@ void main() {
     expect(find.text('Original conversation'), findsOneWidget);
 
     transport.canCreate = true;
-    await tester
-        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
-        .onRefresh();
+    final gate = transport.refreshGate = Completer<void>();
+    await tester.drag(find.byType(AgmaDirectoryList), const Offset(0, 340));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(gate.isCompleted, isFalse);
+    expect(find.text('Original conversation'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.text('在线'), findsOneWidget);
+    expect(button().onPressed, isNull);
+    gate.complete();
     await tester.pumpAndSettle();
     expect(button().onPressed, isNotNull);
     expect(find.text('Original conversation'), findsOneWidget);

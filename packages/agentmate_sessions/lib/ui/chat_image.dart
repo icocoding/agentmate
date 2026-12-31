@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
+
 import 'language.dart';
 
 class NativeMessageImages extends StatelessWidget {
@@ -44,11 +46,13 @@ class ChatImage extends StatefulWidget {
     required this.label,
     required this.load,
     this.externalHost,
+    this.thumbnail = false,
   });
 
   final String label;
   final Future<Uint8List> Function() load;
   final String? externalHost;
+  final bool thumbnail;
 
   @override
   State<ChatImage> createState() => _ChatImageState();
@@ -75,12 +79,19 @@ class _ChatImageState extends State<ChatImage> {
           ),
           borderRadius: BorderRadius.circular(12),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minWidth: 48,
-              minHeight: 48,
-              maxWidth: 220,
-              maxHeight: 180,
-            ),
+            constraints: widget.thumbnail
+                ? const BoxConstraints(
+                    maxWidth: 112,
+                    maxHeight: 84,
+                    minWidth: 34,
+                    minHeight: 44,
+                  )
+                : const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                    maxWidth: 220,
+                    maxHeight: 180,
+                  ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: FutureBuilder<Uint8List>(
@@ -100,6 +111,18 @@ class _ChatImageState extends State<ChatImage> {
                   }
                   final bytes = snapshot.data;
                   if (bytes == null) {
+                    if (widget.thumbnail)
+                      return Tooltip(
+                        message: context.agmaText(
+                          '图片已失效或无权读取',
+                          'Image expired or unavailable',
+                        ),
+                        child: const SizedBox(
+                          width: 46,
+                          height: 64,
+                          child: Icon(Icons.broken_image_outlined, size: 21),
+                        ),
+                      );
                     return Padding(
                       padding: const EdgeInsets.all(12),
                       child: Text(
@@ -112,7 +135,7 @@ class _ChatImageState extends State<ChatImage> {
                   }
                   return Image.memory(
                     bytes,
-                    fit: BoxFit.cover,
+                    fit: widget.thumbnail ? BoxFit.contain : BoxFit.cover,
                     cacheWidth: 440,
                     errorBuilder: (_, _, _) => Padding(
                       padding: const EdgeInsets.all(12),
@@ -168,6 +191,7 @@ class _ImageViewerState extends State<_ImageViewer> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      flexibleSpace: const AgmaToolbarSurface(),
       leading: const CloseButton(),
       title: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis),
     ),

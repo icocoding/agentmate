@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'agma_theme.dart';
+import 'glass.dart';
 import 'language.dart';
+import 'thread_status.dart';
 
 class ConnectionGlyph extends StatelessWidget {
   const ConnectionGlyph(this.icon);
@@ -9,15 +12,27 @@ class ConnectionGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     return SizedBox.square(
       dimension: 40,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.primaryContainer,
-          borderRadius: BorderRadius.circular(11),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              dark ? const Color(0xff385678) : const Color(0xfff5fbff),
+              colors.primaryContainer,
+            ],
+          ),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: dark ? .18 : .9),
+          ),
+          borderRadius: BorderRadius.circular(14),
         ),
-        child: Icon(icon, size: 21, color: colors.onPrimaryContainer),
+        child: Icon(icon, size: 21, color: colors.primary),
       ),
     );
   }
@@ -68,13 +83,20 @@ class ProjectTitle extends StatelessWidget {
   const ProjectTitle(
     this.title, {
     super.key,
-    this.accountLabel,
     required this.loading,
     required this.errorCode,
   });
 
   final String title;
-  final String? accountLabel;
+
+  static double toolbarHeight(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return (scaler.scale(17) * 1.2 + scaler.scale(12) * 1.25 + 12).clamp(
+      agmaToolbarHeight,
+      double.infinity,
+    );
+  }
+
   final bool loading;
   final String? errorCode;
 
@@ -85,6 +107,7 @@ class ProjectTitle extends StatelessWidget {
         loading
             ? context.agmaText('连接中…', 'Connecting…')
             : context.agmaText('在线', 'Online'),
+      'HARNESS_CONFIG' => context.agmaText('未就绪', 'Not ready'),
       'UNAUTHORIZED' ||
       'FORBIDDEN' => context.agmaText('授权受限', 'Limited access'),
       'CONNECTOR_OFFLINE' ||
@@ -93,50 +116,61 @@ class ProjectTitle extends StatelessWidget {
       _ => context.agmaText('连接异常', 'Connection error'),
     };
     final theme = Theme.of(context);
-    final secondary = theme.colorScheme.onSurfaceVariant;
-    final enlarged = MediaQuery.textScalerOf(context).scale(1) > 1.2;
-    return LayoutBuilder(
-      builder: (context, constraints) => SizedBox(
-        width: constraints.maxWidth.isFinite ? constraints.maxWidth : null,
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                maxLines: enlarged ? 3 : 1,
-                softWrap: true,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            if (accountLabel != null && !enlarged) ...[
-              const SizedBox(width: 6),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: constraints.maxWidth * .36,
-                ),
-                child: Text(
-                  accountLabel!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: secondary,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(width: 8),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth * .43),
-              child: ConnectionStateLabel(
-                status,
-                online: !loading && errorCode == null,
-                singleLine: true,
-              ),
-            ),
-          ],
+    final online = !loading && errorCode == null;
+    final titleText = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleMedium?.copyWith(
+        fontSize: 17,
+        height: 1.2,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    final badge = Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: const StadiumBorder(),
+          color: online
+              ? (theme.brightness == Brightness.dark
+                    ? const Color(0x1f72dfac)
+                    : const Color(0x16148754))
+              : theme.colorScheme.onSurface.withValues(alpha: .07),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          child: ConnectionStateLabel(status, online: online, singleLine: true),
         ),
       ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+        final width = constraints.maxWidth;
+        final stacked = width < 132 * scale || scale >= 1.4;
+        if (stacked) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              titleText,
+              const SizedBox(height: 2),
+              Align(alignment: AlignmentDirectional.centerEnd, child: badge),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: titleText),
+            const SizedBox(width: 9),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: width * .48),
+              child: badge,
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -152,40 +186,49 @@ class StartConversationButton extends StatelessWidget {
   final bool pending;
   final String? unavailable;
 
+  static const height = 52.0;
+
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FilledButton.icon(
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final button = AgmaGlass(
+      radius: height / 2,
+      subtle: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: TextButton.icon(
           onPressed: onPressed,
-          style: FilledButton.styleFrom(
-            elevation: 6,
-            shadowColor: Theme.of(context).colorScheme.shadow,
-            minimumSize: const Size.fromHeight(52),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, height),
+            backgroundColor: Colors.transparent,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
             shape: const StadiumBorder(),
+            textStyle: theme.textTheme.titleMedium,
           ),
-          icon: const Icon(Icons.add_comment_outlined),
+          icon: const Icon(Icons.edit_square, size: 22),
           label: Text(
             pending
                 ? context.agmaText('查看新会话请求', 'View new conversation request')
                 : context.agmaText('开启新会话', 'New conversation'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
-        if (onPressed == null && unavailable != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-            child: Text(
-              unavailable!,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-      ],
-    ),
-  );
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Align(alignment: AlignmentDirectional.centerEnd, child: button),
+          if (onPressed == null && unavailable != null)
+            Text(unavailable!, style: theme.textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
 }
 
 class ConnectionSection extends StatelessWidget {
@@ -251,6 +294,52 @@ class ProjectSection extends StatelessWidget {
   );
 }
 
+// One cache per open directory. Load only the first, newest-first page of
+// metadata when a tile is built, without opening threads or marking them read.
+class ProjectPreviews {
+  ProjectPreviews(this._load);
+  final Future<Map<String, dynamic>> Function(String) _load;
+  final _pages = <String, Future<_ProjectPreview?>>{};
+  final _workers = List<Future<void>>.filled(2, Future.value());
+  int _next = 0;
+  int _generation = 0;
+
+  void clear() {
+    _generation++;
+    _pages.clear();
+  }
+
+  Future<_ProjectPreview?> _get(String id) => _pages.putIfAbsent(id, () {
+    final generation = _generation;
+    final slot = _next++ % _workers.length;
+    final request = _workers[slot].then((_) async {
+      if (generation != _generation) return null;
+      final page = await _load(id);
+      return _ProjectPreview.parse(page);
+    });
+    // Keep the worker available even when an individual project fails.
+    _workers[slot] = request.then<void>((_) {}, onError: (Object _) {});
+    return request;
+  });
+}
+
+class _ProjectPreview {
+  const _ProjectPreview(this.count, this.more, this.latest);
+  final int count;
+  final bool more;
+  final Map<String, dynamic>? latest;
+
+  factory _ProjectPreview.parse(Map<String, dynamic> page) {
+    final rows = page['threads'] as List;
+    final more = (page['next_cursor'] as String?)?.isNotEmpty ?? false;
+    if (rows.isEmpty && more) throw const FormatException();
+    final latest = rows.isEmpty ? null : rows.first as Map<String, dynamic>;
+    if (latest != null && latest['id'] is! String)
+      throw const FormatException();
+    return _ProjectPreview(rows.length, more, latest);
+  }
+}
+
 class ProjectTile extends StatelessWidget {
   const ProjectTile(
     this.label, {
@@ -258,25 +347,161 @@ class ProjectTile extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.remote = false,
-  });
+    this.previews,
+    this.projectID,
+    this.stale = false,
+  }) : assert(previews == null || projectID != null);
 
   final String label;
   final String? subtitle;
-  final bool remote;
+  final bool remote, stale;
   final VoidCallback onTap;
+  final ProjectPreviews? previews;
+  final String? projectID;
 
   @override
   Widget build(BuildContext context) {
-    final tile = ListTile(
-      leading: const ConnectionGlyph(Icons.folder_outlined),
-      title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: subtitle == null
-          ? null
-          : Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: onTap,
+    final cache = previews;
+    if (cache == null) return _tile(context, null);
+    return FutureBuilder<_ProjectPreview?>(
+      future: cache._get(projectID!),
+      builder: (context, snapshot) => _tile(context, snapshot),
     );
-    return Card(child: tile);
+  }
+
+  Widget _tile(
+    BuildContext context,
+    AsyncSnapshot<_ProjectPreview?>? snapshot,
+  ) {
+    return Card(
+      child: ListTile(
+        leading: const ConnectionGlyph(Icons.folder_outlined),
+        title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: subtitle == null && snapshot == null
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  if (snapshot != null) _preview(context, snapshot),
+                ],
+              ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: onTap,
+      ),
+    );
+  }
+
+  Widget _preview(
+    BuildContext context,
+    AsyncSnapshot<_ProjectPreview?> snapshot,
+  ) {
+    final theme = Theme.of(context);
+    final small = theme.textTheme.bodySmall!.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final page = snapshot.data;
+    final thread = page?.latest;
+    final title = thread?['title']?.toString().trim() ?? '';
+    final updated = DateTime.tryParse(thread?['updated_at']?.toString() ?? '');
+    final summary = switch (thread) {
+      != null =>
+        title.isEmpty
+            ? context.agmaText('未命名会话', 'Untitled conversation')
+            : title,
+      _ when snapshot.hasError || stale => context.agmaText(
+        '会话信息暂不可用',
+        'Conversation details unavailable',
+      ),
+      _ when page == null => context.agmaText(
+        '正在加载会话…',
+        'Loading conversations…',
+      ),
+      _ => context.agmaText('暂无会话', 'No conversations yet'),
+    };
+
+    // Decide the number of lines before the request resolves. Wrap would
+    // change the scroll extent as each status, timestamp and count arrived.
+    final em = MediaQuery.textScalerOf(context).scale(small.fontSize!);
+    final line = (em * (small.height ?? 1.4)).ceilToDouble().clamp(
+      20.0,
+      double.infinity,
+    );
+    Widget text(String value) =>
+        Text(value, style: small, maxLines: 1, overflow: TextOverflow.ellipsis);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth / em;
+        final stackStatus = width < (context.agmaUsesChinese ? 31 : 43);
+        final stackCount = width < (context.agmaUsesChinese ? 14 : 16);
+        Widget row(Widget child) => SizedBox(
+          height: line,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: child,
+          ),
+        );
+        Widget metadata() {
+          if (thread == null) {
+            final rows = stackCount
+                ? 3
+                : stackStatus
+                ? 2
+                : 1;
+            return SizedBox(height: line * rows);
+          }
+          final count = '${page!.count}${page.more ? '+' : ''}';
+          final status = ThreadStatus(
+            thread['run_status']?.toString() ?? 'unavailable',
+            writerOwner: thread['writer_owner'] as String?,
+            unread: thread['unread'] == true,
+            stale: stale,
+            singleLine: true,
+          );
+          final total = text(
+            context.agmaText(
+              '$count 个会话',
+              count == '1' ? '1 chat' : '$count chats',
+            ),
+          );
+          final time = updated == null
+              ? null
+              : text(agmaDisplayTime(context, updated));
+          if (stackCount) {
+            return Column(
+              children: [
+                row(status),
+                row(time ?? const SizedBox.shrink()),
+                row(total),
+              ],
+            );
+          }
+          final details = row(
+            Row(
+              spacing: 10,
+              children: [
+                if (!stackStatus) Flexible(child: status),
+                if (time != null) Flexible(child: time),
+                total,
+              ],
+            ),
+          );
+          if (!stackStatus) return details;
+          return Column(children: [row(status), details]);
+        }
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [row(text(summary)), const SizedBox(height: 3), metadata()],
+        );
+      },
+    );
   }
 }
 
@@ -296,46 +521,50 @@ class ThreadTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 20;
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 2),
-                child: Icon(Icons.chat_bubble_outline_rounded, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: largeText ? 8 : 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      maxLines: largeText ? 3 : 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    trailing,
-                  ],
-                ),
-              ),
-            ],
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 68),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: .64),
+              width: 0,
+            ),
           ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              alignment: subtitle.isEmpty
+                  ? WrapAlignment.end
+                  : WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                if (subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                trailing,
+              ],
+            ),
+          ],
         ),
       ),
     );

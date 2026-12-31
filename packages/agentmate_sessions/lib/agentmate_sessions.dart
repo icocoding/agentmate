@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 part 'src/message_presentation.dart';
 part 'src/timeline.dart';
+part 'src/conversation_history.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -131,6 +132,19 @@ class TextReceipt {
   }.contains(state);
 }
 
+Future<Json> waitForDesktopReceipt(
+  Json result,
+  String id,
+  Future<Json> Function() refresh,
+) async {
+  for (var attempt = 0; attempt < 48; attempt++) {
+    if (TextReceipt.parse(result, id).errorCode != 'DESKTOP_OPENING') break;
+    await Future<void>.delayed(const Duration(seconds: 2));
+    result = await refresh();
+  }
+  return result;
+}
+
 class PendingText {
   PendingText(
     this.id,
@@ -141,6 +155,7 @@ class PendingText {
     this.reasoning,
     this.permission,
     this.steerTurn,
+    this.executionHost,
     this.attachments = const [],
   });
 
@@ -152,6 +167,7 @@ class PendingText {
     String? reasoning,
     String? permission,
     String? steerTurn,
+    String? executionHost,
     List<String> attachments = const [],
   }) => PendingText(
     newRequestID(),
@@ -162,6 +178,7 @@ class PendingText {
     reasoning: reasoning,
     permission: permission,
     steerTurn: steerTurn,
+    executionHost: executionHost,
     attachments: List.unmodifiable(attachments),
   );
 
@@ -178,6 +195,7 @@ class PendingText {
       reasoning: optionalField(json, 'reasoning_effort'),
       permission: optionalField(json, 'permission_mode'),
       steerTurn: optionalField(json, 'turn_id'),
+      executionHost: optionalField(json, 'execution_host'),
       attachments: List<String>.unmodifiable(
         json['attachments'] as List? ?? const [],
       ),
@@ -189,7 +207,7 @@ class PendingText {
   final String? thread;
   final String text;
   final String? model;
-  final String? reasoning, permission, steerTurn;
+  final String? reasoning, permission, steerTurn, executionHost;
   final List<String> attachments;
   bool get createsThread => thread == null;
 
@@ -202,6 +220,7 @@ class PendingText {
     if (reasoning != null) 'reasoning_effort': reasoning,
     if (permission != null) 'permission_mode': permission,
     if (steerTurn != null) 'turn_id': steerTurn,
+    if (executionHost != null) 'execution_host': executionHost,
     if (attachments.isNotEmpty) 'attachments': attachments,
   };
 
@@ -209,15 +228,18 @@ class PendingText {
     SessionTransport transport, {
     required bool recover,
   }) async {
+    Future<Json> status() =>
+        transport.invoke('requests.status', {'request_id': id});
+    Future<TextReceipt> finish(Json result) async =>
+        TextReceipt.parse(await waitForDesktopReceipt(result, id, status), id);
     if (recover) {
+      Json? original;
       try {
-        final receipt = await transport.invoke('requests.status', {
-          'request_id': id,
-        });
-        return TextReceipt.parse(receipt, id);
+        original = await status();
       } on SessionFailure catch (error) {
         if (error.code != 'REQUEST_NOT_FOUND' || !error.fromHost) rethrow;
       }
+      if (original != null) return finish(original);
     }
     final receipt = await transport.invoke(
       createsThread
@@ -241,11 +263,12 @@ class PendingText {
         }.contains(permission))
           'permission_confirmed': true,
         if (steerTurn != null) 'turn_id': steerTurn,
+        if (executionHost != null) 'execution_host': executionHost,
         if (attachments.isNotEmpty) 'attachments': attachments,
       },
       requestID: id,
     );
-    return TextReceipt.parse(receipt, id);
+    return finish(receipt);
   }
 }
 
@@ -257,18 +280,20 @@ class SessionProject {
     this.section = '',
     this.host = 'codex',
     this.sourceID,
+    this.desktopExecution = false,
   });
   factory SessionProject.parse(Json json) => SessionProject(
     field(json, 'id'),
     field(json, 'label'),
     json['can_create'] == true,
     sourceID: optionalField(json, 'source_id'),
+    desktopExecution: json['desktop_execution'] == true,
     section: json['section'] as String? ?? '',
     host: optionalField(json, 'host') == 'dsh' ? 'dsh' : 'codex',
   );
   final String id;
   final String title;
-  final bool canCreate;
+  final bool canCreate, desktopExecution;
   final String section;
   final String? sourceID;
   final String host;
@@ -287,6 +312,8 @@ class SessionThread {
     this.model,
     this.reasoning,
     this.nativeID,
+    this.executionHost,
+    this.writerOwner,
   });
   factory SessionThread.parse(Json json) => SessionThread(
     field(json, 'id'),
@@ -298,6 +325,8 @@ class SessionThread {
     model: optionalField(json, 'model'),
     reasoning: optionalField(json, 'reasoning_effort'),
     nativeID: optionalField(json, 'native_id'),
+    executionHost: optionalField(json, 'execution_host'),
+    writerOwner: optionalField(json, 'writer_owner'),
   );
   final String id;
   final String title;
@@ -305,7 +334,7 @@ class SessionThread {
   final DateTime? updatedAt;
   final bool unread;
   final String status;
-  final String? model, reasoning, nativeID;
+  final String? model, reasoning, nativeID, executionHost, writerOwner;
 }
 
 class SessionMessage implements ConversationTraceRecord {
@@ -344,7 +373,6 @@ class SessionMessage implements ConversationTraceRecord {
   final String text;
   @override
   final String? turn;
-  @override
   final bool progress;
   @override
   final bool truncated;
@@ -359,8 +387,13 @@ class SessionMessage implements ConversationTraceRecord {
   bool get isProgress => progress;
 
   @override
-  String get traceText =>
-      role == 'user' ? codexUserMessageText(text, truncated: truncated) : text;
+  String get traceText => presentText(text, partial: truncated);
+
+  String presentText(String body, {bool partial = false}) => switch (role) {
+    'user' => codexUserMessageText(body, truncated: partial),
+    'assistant' => codexAssistantMessageText(body),
+    _ => body,
+  };
 
   @override
   TimelineActivity? get activity => step?.activity;

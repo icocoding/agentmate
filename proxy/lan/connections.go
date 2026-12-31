@@ -1,16 +1,12 @@
 package lan
 
 import (
-	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
-	"time"
 
-	"github.com/icocoding/agentmate/proxy/desktopstatus"
-	"github.com/icocoding/agentmate/proxy/dsh"
 	"github.com/icocoding/agentmate/proxy/localstate"
 	"github.com/icocoding/agentmate/proxy/session"
 	"github.com/icocoding/agentmate/proxy/webui"
@@ -66,7 +62,14 @@ func (a *lanAdmin) connections(w http.ResponseWriter, r *http.Request) {
 		Brand: a.consoleBrand(), CSRF: a.csrf, Revision: revision, Pending: revision != a.revision,
 		ACPEnabled: !config.DSH.Disabled,
 	}
-	a.connectionOverview(r.Context(), &page)
+	desktop := r.URL.Query().Get("desktop")
+	if r.Method == http.MethodGet && (desktop == "status" || desktop == "refresh") {
+		a.desktopServices(&page, desktop == "refresh")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(webui.RenderDesktopServices(page.Desktop)))
+		return
+	}
+	a.connectionOverview(&page)
 
 	if r.Method == http.MethodGet {
 		webui.WriteConnectionSettings(w, http.StatusOK, page)
@@ -109,29 +112,37 @@ func (a *lanAdmin) connections(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, webui.ConnectionsPath, http.StatusSeeOther)
 }
 
-func (a *lanAdmin) connectionOverview(ctx context.Context, page *webui.ConnectionSettings) {
+func (a *lanAdmin) connectionOverview(page *webui.ConnectionSettings) {
 	page.Status = webui.ConnectionStatus{Direct: true, Items: []webui.ConnectionStatusItem{
 		{Label: "本机 Proxy", State: "运行中", Class: "success", Detail: a.service.hostDisplay()},
 		{Label: "App 直连", State: "已就绪", Class: "success", Detail: a.endpoint},
 	}}
+	a.desktopServices(page, false)
+	profiles, _, err := a.readCLIProfiles()
+	page.Network = cliOverview(profiles)
+	if err != nil {
+		page.Error = "无法读取内网连接配置。"
+	}
+}
+
+func (a *lanAdmin) desktopServices(page *webui.ConnectionSettings, force bool) {
+	result, checking := a.desktop.get(a.active.DSH.App, force)
 	codexService := webui.DesktopService{Title: "Codex Desktop", Description: webui.CodexDesktopDescription,
 		ManageHref: webui.ConnectionsPath + "?projects=codex"}
 	dshService := webui.DesktopService{Title: "DeepSeek Harness Desktop", Harness: true, Description: webui.HarnessDesktopDescription,
 		ManageHref: webui.ConnectionsPath + "?projects=dsh"}
-	codexGUI, dshGUI := desktopstatus.Running(ctx)
 	a.service.mu.Lock()
 	codexLinked, dshLinked := false, false
 	if a.service.engine != nil {
 		codexLinked, dshLinked = a.service.engine.DesktopLinks()
 	}
 	a.service.mu.Unlock()
-	codexService.Health = webui.DesktopHealth(codexGUI, "App Server", codexLinked, true)
-	dshService.Health = webui.DesktopHealth(dshGUI, "ACP", dshLinked, true)
-
-	discovery, cancel := context.WithTimeout(ctx, 4*time.Second)
-	defer cancel()
-	if desktop, err := dsh.Discover(discovery, a.active.DSH.App); err == nil {
-		dshService.Version = desktop.Version
+	codexService.Health = webui.DesktopHealth(result.codexGUI, "App Server", codexLinked, true)
+	dshService.Health = webui.DesktopHealth(result.dshGUI, "ACP", dshLinked, true)
+	if result.checkedAt.IsZero() {
+		dshService.Status = &webui.ConnectionStatusItem{State: "正在检测"}
+	} else if result.available {
+		dshService.Version = result.version
 		dshService.Status = &webui.ConnectionStatusItem{State: "ACP 接入已启用", Class: "success"}
 		if a.active.DSH.Disabled {
 			dshService.Status = &webui.ConnectionStatusItem{State: "ACP 接入已停用"}
@@ -139,17 +150,17 @@ func (a *lanAdmin) connectionOverview(ctx context.Context, page *webui.Connectio
 		dshService.Actions = webui.RenderACPToggle(webui.ACPToggle{
 			CSRF: page.CSRF, Revision: page.Revision, Enabled: page.ACPEnabled,
 		})
-	} else if discovery.Err() != nil {
+	} else if result.timedOut {
 		dshService.Status = &webui.ConnectionStatusItem{State: "桌面检测超时", Class: "warning"}
 	} else {
 		dshService.Status = &webui.ConnectionStatusItem{State: "未检测到桌面应用"}
 		dshService.Description = webui.HarnessDesktopUnavailable
 	}
-	page.Desktop = webui.DesktopServices{Services: []webui.DesktopService{codexService, dshService}}
-	profiles, _, err := a.readCLIProfiles()
-	page.Network = cliOverview(profiles)
-	if err != nil {
-		page.Error = "无法读取内网连接配置。"
+	page.Desktop = webui.DesktopServices{
+		Services: []webui.DesktopService{codexService, dshService}, Checking: checking, CanRefresh: true,
+	}
+	if !result.checkedAt.IsZero() {
+		page.Desktop.CheckedAt = result.checkedAt.Format("15:04:05")
 	}
 }
 

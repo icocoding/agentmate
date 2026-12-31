@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../agentmate_sessions.dart';
+import 'chat_image.dart';
 import 'language.dart';
+import 'conversation_view.dart' show shortConversationTime;
 
 extension TimelineActivityLabel on TimelineActivity {
   String title(BuildContext context) => switch (kind) {
+    'reasoning' => context.agmaText('推理', 'Reasoning'),
     'read' => (context.agmaUsesChinese ? '浏览文件' : 'Browse files'),
     'command' => (context.agmaUsesChinese ? '执行命令' : 'Run command'),
     'web_search' => (context.agmaUsesChinese ? '搜索网页' : 'Search the web'),
@@ -59,7 +63,7 @@ class TimelineRunTime extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            (context.agmaUsesChinese ? '已运行 $label' : 'Running for $label'),
+            (context.agmaUsesChinese ? '已运行 $label' : 'Elapsed: $label'),
             style: theme.textTheme.labelMedium?.copyWith(
               color: _activityForeground(theme.colorScheme),
             ),
@@ -72,17 +76,141 @@ class TimelineRunTime extends StatelessWidget {
   }
 }
 
+class TimelineEvent extends StatelessWidget {
+  const TimelineEvent({
+    super.key,
+    required this.activity,
+    required this.openTrace,
+  });
+  final VoidCallback openTrace;
+  final TimelineActivity activity;
+  @override
+  Widget build(BuildContext context) {
+    final active = activity.status == 'inProgress';
+    final reasoning = activity.kind == 'reasoning';
+    final text = activity.preview?.trim() ?? '';
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    if (active && !reasoning) {
+      return _HistoryDisclosure(
+        icon: Icons.article_outlined,
+        label: context.agmaText('正在运行命令', 'Running command'),
+        onTap: openTrace,
+      );
+    }
+    final label = active
+        ? context.agmaText('推理中', 'Reasoning…')
+        : activity.title(context);
+    final style = theme.textTheme.bodyMedium?.copyWith(
+      color: color,
+      height: 1.28,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: 1, end: 6),
+            child: Icon(
+              reasoning ? Icons.psychology_outlined : Icons.terminal_rounded,
+              size: 16,
+              color: active ? theme.colorScheme.primary : color,
+            ),
+          ),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: style,
+                children: [
+                  TextSpan(
+                    text: label,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  if (text.isNotEmpty) TextSpan(text: '  ·  $text'),
+                  if (activity.durationMs case final ms?)
+                    TextSpan(
+                      text:
+                          '  ·  ${shortConversationTime(ms, chinese: context.agmaUsesChinese)}',
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryDisclosure extends StatelessWidget {
+  const _HistoryDisclosure({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.expanded = false,
+    this.failed = false,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool expanded, failed;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = _activityForeground(theme.colorScheme);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 34),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: failed ? theme.colorScheme.error : color,
+            ),
+            const SizedBox(width: 9),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: color,
+                  height: 1.25,
+                ),
+              ),
+            ),
+            if (onTap != null)
+              Icon(
+                expanded
+                    ? Icons.keyboard_arrow_down_rounded
+                    : Icons.chevron_right_rounded,
+                size: 17,
+                color: color,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class TimelineActivities extends StatefulWidget {
   const TimelineActivities({
     super.key,
     required this.items,
     this.read,
     required this.openCommand,
+    this.loadViewedImage,
   });
 
   final List<TimelineStep> items;
   final Future<List<TimelineStep>> Function(List<String> ids)? read;
   final void Function(String id) openCommand;
+  final Future<Uint8List> Function(int index)? loadViewedImage;
 
   @override
   State<TimelineActivities> createState() => _TimelineActivitiesState();
@@ -93,6 +221,26 @@ class _TimelineActivitiesState extends State<TimelineActivities> {
   final _details = <String, TimelineStep>{};
   bool _loading = false;
   bool _failed = false;
+  bool _expanded = false;
+  bool get _images => widget.items.first.activity?.kind == 'image_view';
+  bool get _commands =>
+      const {'command', 'read'}.contains(widget.items.first.activity?.kind);
+  bool get _single => _commands && widget.items.length == 1;
+  @override
+  void initState() {
+    super.initState();
+    _loadSingle();
+  }
+
+  void _loadSingle() {
+    if (_single &&
+        widget.read != null &&
+        widget.items.first.activity?.preview == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _single) unawaited(_loadMore());
+      });
+    }
+  }
 
   @override
   void didUpdateWidget(TimelineActivities oldWidget) {
@@ -100,6 +248,7 @@ class _TimelineActivitiesState extends State<TimelineActivities> {
     if (oldWidget.items.length != widget.items.length) {
       final current = widget.items.map((item) => item.id).toSet();
       _details.removeWhere((id, _) => !current.contains(id));
+      if (_single) _loadSingle();
     }
   }
 
@@ -140,26 +289,26 @@ class _TimelineActivitiesState extends State<TimelineActivities> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final foreground = _activityForeground(colors);
     final counts = <String, int>{};
-    void count(String label, int value) {
+    void addCount(String label, int value) {
       if (value > 0) {
         counts.update(label, (total) => total + value, ifAbsent: () => value);
       }
     }
 
     for (final item in widget.items) {
-      if (item.activity case final activity?) count(activity.title(context), 1);
+      if (item.activity case final activity?)
+        addCount(activity.title(context), 1);
       if (item.changes case final change?) {
-        count(context.agmaText('创建文件', 'Create file'), change.created);
-        count(
+        addCount(context.agmaText('创建文件', 'Create file'), change.created);
+        addCount(
           context.agmaText('编辑文件', 'Edit file'),
           change.total - change.created - change.removed,
         );
-        count(context.agmaText('删除文件', 'Delete file'), change.removed);
+        addCount(context.agmaText('删除文件', 'Delete file'), change.removed);
       }
     }
-    final summary = counts.entries
+    var summary = counts.entries
         .map((entry) {
           final files =
               entry.key.endsWith(context.agmaText('文件', 'file')) ||
@@ -179,36 +328,88 @@ class _TimelineActivitiesState extends State<TimelineActivities> {
     final unsuccessful = widget.items.any(
       (item) => item.status == 'failed' || item.status == 'declined',
     );
-    return ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      childrenPadding: const EdgeInsetsDirectional.only(start: 6),
-      minTileHeight: 48,
-      iconColor: foreground,
-      collapsedIconColor: foreground,
-      shape: const Border(),
-      collapsedShape: const Border(),
-      onExpansionChanged: (open) {
-        if (open && _details.isEmpty) unawaited(_loadMore());
-      },
-      title: Row(
-        spacing: 6,
-        children: [
-          Icon(
-            unsuccessful ? Icons.error_outline_rounded : Icons.terminal_rounded,
-            size: 16,
-            color: unsuccessful ? colors.error : foreground,
-          ),
-          Expanded(
-            child: Text(
-              summary,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+    final count = widget.items.length;
+    final first = widget.items.first;
+    final command = (_details[first.id] ?? first).activity;
+    final preview = command?.preview;
+    if (_commands) {
+      summary = context.agmaText(
+        '已运行 $count 条命令',
+        count == 1 ? 'Ran one command' : 'Ran $count commands',
+      );
+      if (_single && preview != null && preview.isNotEmpty) {
+        summary = unsuccessful
+            ? context.agmaText('运行失败 $preview', 'Failed $preview')
+            : context.agmaText('已运行 $preview', 'Ran $preview');
+      }
+    } else if (_images) {
+      summary = count == 1
+          ? context.agmaText('已查看一张图像', 'Viewed an image')
+          : context.agmaText('已查看 $count 张图像', 'Viewed $count images');
+    }
+    final direct = _single && command?.hasDetails == true;
+    final header = _HistoryDisclosure(
+      icon: unsuccessful
+          ? Icons.error_outline_rounded
+          : _images
+          ? Icons.image_outlined
+          : _commands
+          ? Icons.terminal_rounded
+          : first.changes != null
+          ? Icons.difference_outlined
+          : Icons.build_outlined,
+      label: summary,
+      expanded: _expanded,
+      failed: unsuccessful,
+      onTap: direct
+          ? () => widget.openCommand(first.id)
+          : _single && preview != null && !_failed
+          ? null
+          : () {
+              setState(() => _expanded = !_expanded);
+              if (_expanded && !_images && _details.isEmpty)
+                unawaited(_loadMore());
+            },
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        if (_expanded && !direct)
+          Container(
+            margin: const EdgeInsetsDirectional.only(
+              start: 7,
+              top: 2,
+              bottom: 5,
             ),
+            padding: const EdgeInsetsDirectional.only(start: 15),
+            decoration: BoxDecoration(
+              border: BorderDirectional(
+                start: BorderSide(
+                  color: colors.outlineVariant.withValues(alpha: .48),
+                ),
+              ),
+            ),
+            child: _images && widget.loadViewedImage != null
+                ? Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: [
+                      for (final (index, item) in widget.items.indexed)
+                        ChatImage(
+                          key: ValueKey(item.id),
+                          label: context.agmaText(
+                            '图像 ${index + 1}',
+                            'Image ${index + 1}',
+                          ),
+                          thumbnail: true,
+                          load: () => widget.loadViewedImage!(index),
+                        ),
+                    ],
+                  )
+                : _detailsPane(context),
           ),
-        ],
-      ),
-      children: [_detailsPane(context)],
+      ],
     );
   }
 
@@ -342,6 +543,16 @@ class _TimelineActivityRow extends StatelessWidget {
       'inProgress' => colors.primary,
       _ => foreground,
     };
+    if (const {'command', 'read'}.contains(activity.kind) &&
+        activity.status == 'completed' &&
+        activity.preview != null) {
+      final preview = activity.preview!;
+      return _HistoryDisclosure(
+        icon: Icons.terminal_rounded,
+        label: context.agmaText('已运行 $preview', 'Ran $preview'),
+        onTap: onTap,
+      );
+    }
     final status = [
       _statusLabel(context, activity.status),
       if (activity.durationMs case final elapsed?)
@@ -355,7 +566,7 @@ class _TimelineActivityRow extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
+        constraints: const BoxConstraints(minHeight: 34),
         child: Row(
           spacing: 6,
           children: [
@@ -414,7 +625,7 @@ class _FileRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
+        constraints: const BoxConstraints(minHeight: 34),
         child: Row(
           spacing: 6,
           children: [

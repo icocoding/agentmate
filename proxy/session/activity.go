@@ -37,8 +37,8 @@ func timelineRow(cwd string, entry codex.Entry, summary bool) map[string]any {
 			return nil
 		}
 		row["file_change"] = change
-	case "commandExecution", "webSearch", "mcpToolCall", "dynamicToolCall", "imageView":
-		activity := entry.Item.Activity(summary)
+	case "reasoning", "commandExecution", "webSearch", "mcpToolCall", "dynamicToolCall", "imageView":
+		activity := entry.Item.Timeline(summary, entry.StartedAt, entry.CompletedAt)
 		if activity == nil {
 			return nil
 		}

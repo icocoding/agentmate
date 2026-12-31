@@ -19,6 +19,8 @@ Proxy 在已配置的 IPv4 上提供 TLS 1.3。每个状态目录维护一份配
 | `connections.list` | 无参数。返回本机服务状态及可见连接的标识、名称、类型 |
 | `projects.list` | 可选 `cursor`、`limit` |
 | `threads.list` | `project_id`，可选 `cursor`、`limit` |
+| `threads.open_desktop` | `project_id`、`thread_id` | macOS 本机可发送的普通 Codex 会话。Proxy 确认无执行或排队消息后解除订阅，等待原宿主卸载及写锁释放，再请求 Desktop 打开相同 ID。 |
+| `threads.desktop_status` | `project_id`、`thread_id` | 查询交接状态。返回 `status`，`opening` 表示等待中，`opened` 表示系统已接受打开请求，`busy` 表示会话重新开始执行，`timeout` 表示释放超时，`failed` 表示交接失败。无记录时返回空字符串。 |
 | `threads.read` | `thread_id`，可选 `project_id`、`limit`、一种翻页游标 |
 | `threads.read_progress`、`threads.read_timeline` | 同会话读取，包含已结束的活动。Codex 的 progress 先返回摘要，timeline 同时返回可预览的明细 |
 | `activity.list` | `project_id`、`thread_id`、同一原生轮次内的 1 到 8 个 `message_ids`。适用于 Codex |
@@ -40,6 +42,8 @@ Proxy 在已配置的 IPv4 上提供 TLS 1.3。每个状态目录维护一份配
 | `images.preview` | `project_id`、`thread_id`、`message_id`、从 0 开始的 `image_index` |
 | `requests.status` | `params.request_id` |
 
+本机 macOS 的普通 Codex 会话列表可包含 `writer_owner`。取值为 `desktop`、`proxy`、`other`、`none`、`unknown`，分别表示 Desktop、当前 Proxy 对应的宿主、其他进程、无人持有或持有方待查。持有方与当前宿主的 `run_status` 独立显示。缺少该字段时沿用原状态展示。
+
 请求 ID 为 32 位小写十六进制。续聊、新建、引导和排队编辑的正文最多 24,000 个 UTF-8 字节。超限返回 `MESSAGE_TOO_LONG`，不提交给宿主。写请求只接受上述参数。新建使用被授权项目的规范目录。续聊要求原生线程归属同一项目，且具备会话发送授权。打开原会话不要求把它迁移到 Proxy。
 
 本机 Codex Desktop 会话优先用原生项目 ID 归属。若旧会话无项目 ID，仅在工作目录与当前项目唯一的规范根目录完全一致、会话仍在当前 Codex 账号的未归档列表中时出现。已绑定其他项目、共用根目录、附属或临时会话不会因目录回退加入项目。打开旧会话时再次核对当前账号列表和项目授权。
@@ -59,6 +63,10 @@ Codex 会话历史可通过 `image_count` 标记消息自带的原生图片。Ap
 轨迹和活动用当前设备的项目读取授权，并核验记录属于请求的原生会话及轮次。命令详情只提供已结束的记录，输出会移除终端转义。继续分段时使用响应中的 `next_offset` 和 `next_cursor`。游标绑定设备、会话、内容区域和原文。DSH Desktop 轨迹展示已结束的工具名称、状态和用时。
 
 审批与问答只向具有原生会话操作权限的设备提供。Codex、DSH Desktop 和支持审批的内网 DSH CLI 会话可以在 `threads.read_progress` 中返回 `interaction_count`。审批只能提交该请求提供的选项，回答必须通过宿主题目校验。DSH 技术细节可完整显示时，才会向 App 提供 ACP 的一次性允许选项。完成、过期或已经提交过的请求返回 `INTERACTION_GONE`。
+
+Codex Computer Use 的单次审批在 `interactions.list` 中返回 `kind: "computer_use"`，包含操作名 `tool`、请求说明 `reason`、参数 `detail` 和 `one_shot: true`。App 使用 `interactions.respond` 提交 `accept` 或 `decline`。Proxy 仅对 `cua_repl` 发出的 Computer Use 空表单提供此类操作。
+
+Codex Master 的工具审批使用 `kind: "codex_master"`。Proxy 只接受 `codex_master` 的单次工具调用空表单。App 展示工具名和原始参数，按 `options` 提交 `accept` 或 `decline`。参数含敏感字段、超限或缺少必填内容时，手机只提供拒绝。其他可识别的 MCP 工具审批仅展示服务与工具名。决定绑定当前会话、原始请求和 Codex 连接，不能重复提交或授权后续调用。
 
 `messages.queue` 返回可停止的 Codex 轮次时包含 `can_stop` 和 `active_turn`。停止请求再次核验项目、会话的控制权限与原生轮次身份。返回 `stopRequested` 表示宿主接受请求，最终状态由后续会话读取确认。
 

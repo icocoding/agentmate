@@ -166,75 +166,51 @@ func Unsupported(err error) bool {
 	return errors.As(err, &rpc) && rpc.Code == -32601
 }
 
-// QueueOrStart preserves the Desktop writer when the native queue is
-// supported. Standard App Server exposes resume/start instead of that queue.
-func QueueOrStart(ctx context.Context, call Call, thread Thread, request, text string) (state, turn string, err error) {
-	return QueueInputOrStart(ctx, call, thread, request, TextInput(thread.ID, request, text)["input"].([]map[string]any))
-}
-
-func QueueInputOrStart(ctx context.Context, call Call, thread Thread, request string, input []map[string]any) (state, turn string, err error) {
-	err = Queue(ctx, call, thread.ID, request, input)
-	if !Unsupported(err) {
-		if err == nil {
-			StartIdleQueue(ctx, call, thread.ID)
-		}
-		return "queued", "", err
-	}
-	turn, err = startIdleTurn(ctx, call, thread, request, input, "", "", ChatPermission{})
-	return "submitted", turn, err
-}
-
-func StartConfiguredInput(ctx context.Context, call Call, thread Thread, request string, input []map[string]any, model, effort string, permission ChatPermission) (string, error) {
-	if thread.Status.Type == "active" {
-		return "", ErrSettingsBusy
-	}
-	var queue struct{ Data []json.RawMessage }
-	err := call(ctx, "thread/queue/list", map[string]any{"threadId": thread.ID, "limit": 1}, &queue)
-	if err == nil && (queue.Data == nil || len(queue.Data) > 0) {
-		return "", ErrSettingsBusy
-	}
-	if err != nil && !Unsupported(err) {
-		// Nothing has been sent while checking the queue.
-		if UnknownOutcome(err) {
-			err = ErrOffline
-		}
-		return "", err
-	}
-	return startIdleTurn(ctx, call, thread, request, input, model, effort, permission)
-}
-
 var ErrSettingsBusy = errors.New("native thread has active or queued messages")
+var ErrSettingsNotLoaded = errors.New("thread must be loaded to change its settings")
 
-func startIdleTurn(ctx context.Context, call Call, thread Thread, request string, input []map[string]any, model, effort string, permission ChatPermission) (string, error) {
-	if thread.Status.Type == "active" {
-		return "", ErrSettingsBusy
+// Apply explicit settings before enqueueing. A queue has no per-message
+// overrides, so changing settings must never affect an earlier submission.
+func SetQueueSettings(ctx context.Context, call Call, thread Thread, model, effort string, permission ChatPermission) error {
+	if (model == "" || model == thread.Model) && (effort == "" || effort == thread.ReasoningEffort) && permission.Profile == "" {
+		return nil
 	}
-	var resumed struct {
-		Thread Thread `json:"thread"`
+	if thread.Status.Type == "notLoaded" {
+		return ErrSettingsNotLoaded
 	}
-	err := call(ctx, "thread/resume", map[string]any{"threadId": thread.ID, "excludeTurns": true}, &resumed)
+	if thread.Status.Type != "idle" {
+		return ErrSettingsBusy
+	}
+	page, err := ReadQueue(ctx, call, thread.ID, "")
+	if Unsupported(err) {
+		return ErrQueueUnsupported
+	}
 	if err != nil {
-		// Resume can load a thread but cannot submit the user's message.
-		if UnknownOutcome(err) {
-			err = ErrOffline
-		}
-		return "", err
+		return err
 	}
-	if resumed.Thread.ID != thread.ID || resumed.Thread.CWD != thread.CWD {
-		return "", &RPCError{Code: -32000, Message: "native thread changed"}
+	if page.Data == nil || len(page.Data) > 0 || page.Next != "" {
+		return ErrSettingsBusy
 	}
-	if resumed.Thread.Status.Type == "active" {
-		return "", ErrSettingsBusy
-	}
-	params := map[string]any{"threadId": thread.ID, "clientUserMessageId": request, "input": input}
+	settings := map[string]any{"threadId": thread.ID}
 	if model != "" {
-		params["model"] = model
+		settings["model"] = model
 	}
 	if effort != "" {
-		params["effort"] = effort
+		settings["effort"] = effort
 	}
-	permission.Apply(params)
-	return StartTurn(ctx, call, params)
+	permission.Apply(settings)
+	if err := call(ctx, "thread/settings/update", settings, &struct{}{}); err != nil {
+		return err
+	}
+	current, err := Read(ctx, call, thread.ID)
+	if err != nil {
+		return err
+	}
+	if current.CWD != thread.CWD || (model != "" && current.Model != model) ||
+		(effort != "" && current.ReasoningEffort != effort) {
+		return errors.New("could not verify thread settings")
+	}
+	return nil
 }
 
 func UnknownOutcome(err error) bool {

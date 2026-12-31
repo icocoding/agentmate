@@ -2,13 +2,14 @@ package session
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/icocoding/agentmate/proxy/codex"
 )
 
-func (e *Engine) steerDesktopQueued(ctx context.Context, key string, row record, thread codex.Thread, turn, text string, editable bool) Result {
-	if !editable || e.desktopQueue == nil || thread.Status.Type != "notLoaded" || thread.Originator != "Codex Desktop" {
+func (e *Engine) steerDesktopQueued(ctx context.Context, key string, row record, thread codex.Thread, turn, text string) Result {
+	if strings.TrimSpace(text) == "" || e.desktopQueue == nil || thread.Status.Type != "notLoaded" || thread.Originator != "Codex Desktop" {
 		return Reject("QUEUE_STEER_UNAVAILABLE", "当前连接无法引导这条排队消息")
 	}
 	row.DesktopSteerTurn = turn
@@ -61,18 +62,14 @@ func (e *Engine) resolveDesktopQueue(ctx context.Context, key string, row record
 			}
 			if entry.TurnID != row.DesktopSteerTurn {
 				// The native queue ran this submission in another turn.
-				row.DesktopSteerTurn = ""
+				row.DesktopSteerTurn, row.SteerQueueID = "", ""
 				row.Receipt.State = "submitted"
 				if err := e.persist(key, row); err != nil {
 					return desktopQueuePending()
 				}
 				return Reject("QUEUE_MESSAGE_MOVED", "消息已进入另一轮执行")
 			}
-			row.Receipt.State, row.Receipt.Error = "steered", nil
-			if err := e.persist(key, row); err != nil {
-				return desktopQueuePending()
-			}
-			return success(row.Receipt)
+			return e.confirmQueueSteer(ctx, key, row)
 		}
 		if page.Next == "" || page.Next == cursor {
 			break
@@ -80,4 +77,19 @@ func (e *Engine) resolveDesktopQueue(ctx context.Context, key string, row record
 		cursor = page.Next
 	}
 	return desktopQueuePending()
+}
+
+func (e *Engine) confirmQueueSteer(ctx context.Context, key string, row record) Result {
+	if row.SteerQueueID != "" {
+		if err := codex.RemoveSteeredQueueEntry(ctx, e.host.Call, row.Receipt.ThreadID, row.SteerQueueID); err != nil {
+			return desktopQueuePending()
+		}
+		row.SteerQueueID = ""
+	}
+	row.Receipt.State, row.Receipt.Error = "steered", nil
+	row.Turn = row.DesktopSteerTurn
+	if err := e.persist(key, row); err != nil {
+		return desktopQueuePending()
+	}
+	return success(row.Receipt)
 }

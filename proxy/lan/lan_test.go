@@ -1,6 +1,7 @@
 package lan
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -14,15 +15,16 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/icocoding/agentmate/proxy/codex"
 	"github.com/icocoding/agentmate/proxy/localstate"
 	"github.com/icocoding/agentmate/proxy/session"
-	"github.com/gorilla/websocket"
 )
 
 type fields map[string]any
@@ -191,6 +193,18 @@ func (f *fakeHost) server() *httptest.Server {
 				created.ProjectID, _ = req.Params["projectId"].(string)
 				f.threads[id] = created
 				result["thread"] = created
+			case "thread/settings/update":
+				native := f.threads[thread]
+				if model, ok := req.Params["model"].(string); ok {
+					native.Model = model
+				}
+				if effort, ok := req.Params["effort"].(string); ok {
+					native.ReasoningEffort = effort
+				}
+				if profile, ok := req.Params["permissions"].(string); ok {
+					f.lastPermission = profile
+				}
+				f.threads[thread] = native
 			case "turn/start", "thread/queue/add", "turn/steer":
 				if req.Method == "thread/queue/add" && f.threads[thread].Status.Type == "active" {
 					entry := fields{"id": "queue-" + request, "clientUserMessageId": request, "input": req.Params["input"]}
@@ -202,7 +216,9 @@ func (f *fakeHost) server() *httptest.Server {
 					failure = fields{"code": -32602, "message": "wrong target turn"}
 					break
 				}
-				f.lastPermission, _ = req.Params["permissions"].(string)
+				if req.Method == "turn/start" {
+					f.lastPermission, _ = req.Params["permissions"].(string)
+				}
 				if f.partial {
 					f.partial = false
 					failure = fields{"code": -32602, "message": "synthetic rejection"}
@@ -301,6 +317,88 @@ func (r testRequest) data() map[string]any {
 	return x
 }
 
+func TestRelayBridgeProtectsPairedTLSRequest(t *testing.T) {
+	disk, err := localstate.Open(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer disk.Close()
+	identity, cert, err := loadLANIdentity(disk, netip.MustParseAddr("127.0.0.1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := lanToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := wireEncoding.DecodeString(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const device = "1234567890abcdef"
+	if err := disk.Save("lan-devices.json", map[string]lanDevice{device: {Digest: lanDigest(raw), UseProxyProjects: true}}); err != nil {
+		t.Fatal(err)
+	}
+	project := t.TempDir()
+	engine, err := session.Open(disk, session.Config{Projects: []session.Project{{ID: "workspace", Label: "Test", Path: project}}}, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	svc, err := newLANService(disk, engine, identity.Cert, "fixture", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	svc.bridge = func(_ context.Context, proxy, peer string, access session.RelayAccess, body []byte) session.Result {
+		calls++
+		if peer != device || proxy != lanDigest(identity.Cert) || !access.Project("workspace", project, true, true) || access.Project("workspace", t.TempDir(), true, true) {
+			t.Error("pairing scope lost")
+		}
+		return session.Result{OK: true, Value: map[string]string{"proxy_id": proxy}}
+	}
+	server := httptest.NewUnstartedServer(svc)
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}
+	server.StartTLS()
+	defer server.Close()
+	root, err := x509.ParseCertificate(identity.Cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(root)
+	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
+	defer client.CloseIdleConnections()
+	probe := fields{"method": "route.probe", "params": fields{}}
+	if r := ask(client, server.URL, token, lanV2, probe, false); r.err != nil || r.data()["proxy_id"] != lanDigest(identity.Cert) {
+		t.Fatalf("probe failed: %v", r.err)
+	}
+	if r := ask(client, server.URL, token, lanAPI+"/request", probe, false); r.result["ok"] == true {
+		t.Fatal("legacy endpoint accepted bridge")
+	}
+	if err := svc.revoke(device); err != nil {
+		t.Fatal(err)
+	}
+	if r := ask(client, server.URL, token, lanV2, probe, false); r.status != http.StatusUnauthorized || calls != 1 {
+		t.Fatal("revoked device accessed route")
+	}
+	untrusted := &http.Client{Timeout: time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: x509.NewCertPool()}}}
+	defer untrusted.CloseIdleConnections()
+	if r := ask(untrusted, server.URL, token, lanV2, probe, false); r.err == nil {
+		t.Fatal("unexpected TLS trust")
+	}
+}
+
+func TestMovingLANKeepsInterfaceScope(t *testing.T) {
+	prior := netip.MustParseAddr("192.168.1.5")
+	next := netip.MustParseAddr("192.168.1.8")
+	other := netip.MustParseAddr("10.0.0.2")
+	if nextAddress(prior, []netip.Addr{prior, next}) != prior || nextAddress(prior, []netip.Addr{next}) != next ||
+		nextAddress(prior, nil).IsValid() || nextAddress(prior, []netip.Addr{other, next}).IsValid() {
+		t.Fatal("address change selected an ambiguous bind")
+	}
+}
+
 func TestLANAddressChangeKeepsDeviceAuthorization(t *testing.T) {
 	disk, err := localstate.Open(filepath.Join(t.TempDir(), "state"))
 	if err != nil {
@@ -379,6 +477,54 @@ func TestLANAddressChangeKeepsDeviceAuthorization(t *testing.T) {
 }
 
 const nativePreviewPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+
+func TestWriterOwnerListPages(t *testing.T) {
+	dir := t.TempDir()
+	ids := []string{"00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003"}
+	f := &fakeHost{threads: map[string]codex.Thread{}}
+	config := session.Config{Projects: []session.Project{{ID: "a", Path: dir, Label: "A"}}}
+	for i, id := range ids {
+		f.threads[id] = codex.Thread{ID: id, CWD: dir, Status: codex.ThreadStatus{Type: "notLoaded"}}
+		config.Threads = append(config.Threads, session.ThreadGrant{ID: id, Project: "a", Read: i < 2})
+	}
+	server := f.server()
+	defer server.Close()
+	token := filepath.Join(dir, "token")
+	if err := os.WriteFile(token, []byte("fixture-host"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	config.Host = codex.HostConfig{URL: "ws" + strings.TrimPrefix(server.URL, "http"), TokenFile: token}
+	state, err := localstate.Open(filepath.Join(dir, "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	e, err := session.Open(state, config, "fixture-cursors")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	cursor := ""
+	for i := 0; i < 2; i++ {
+		data, _ := json.Marshal(fields{"method": "threads.list", "params": fields{"project_id": "a", "limit": 1, "cursor": cursor}})
+		result := e.Dispatch(context.Background(), "fixture", nil, false, data)
+		if !result.OK {
+			t.Fatal(result.Error)
+		}
+		listing := result.Value.(map[string]any)
+		rows := listing["threads"].([]map[string]any)
+		if len(rows) != 1 || rows[0]["id"] != ids[i] || rows[0]["run_status"] != "not_loaded" || (runtime.GOOS == "darwin" && rows[0]["writer_owner"] != "unknown") {
+			t.Fatalf("incorrect page: %v", rows)
+		}
+		cursor, _ = listing["next_cursor"].(string)
+		if (cursor != "") != (i == 0) {
+			t.Fatal("incorrect cursor")
+		}
+	}
+	if !f.count(0, 0) {
+		t.Fatal("list mutated a thread")
+	}
+}
 
 func TestDirectHTTPSAuthorizationAndRecovery(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -871,7 +1017,7 @@ func TestDirectHTTPSAuthorizationAndRecovery(t *testing.T) {
 		t.Fatal(blocked.data())
 	}
 	changePermission["permission_mode"] = "request"
-	state(invoke(da, "messages.send", newID(29), changePermission), "submitted")
+	state(invoke(da, "messages.send", newID(29), changePermission), "queued")
 	f.mu.Lock()
 	profile := f.lastPermission
 	f.mu.Unlock()

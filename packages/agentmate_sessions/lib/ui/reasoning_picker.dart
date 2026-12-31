@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import '../agentmate_sessions.dart';
 import 'language.dart';
 
-String _effortLabel(BuildContext context, String id, [String? fallback]) =>
+String effortLabel(BuildContext context, String id, [String? fallback]) =>
     switch (id) {
       'off' || 'none' => (context.agmaUsesChinese ? '关' : 'Off'),
       'minimal' => (context.agmaUsesChinese ? '最低' : 'Minimal'),
@@ -64,7 +66,7 @@ class _ReasoningPickerState extends State<ReasoningPicker> {
   }
 
   Future<void> _open(BuildContext context) async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showAgmaSheet<String>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -80,7 +82,7 @@ class _ReasoningPickerState extends State<ReasoningPicker> {
     if (effort == null || effort == 'off' || effort == 'none') {
       return context.agmaText('关', 'Off');
     }
-    return _effortLabel(context, effort);
+    return effortLabel(context, effort);
   }
 
   @override
@@ -231,8 +233,8 @@ class _ReasoningSheetState extends State<_ReasoningSheet> {
                   ListTile(
                     title: Text(
                       (context.agmaUsesChinese
-                          ? '当前推理强度 · ${_effortLabel(context, current)}'
-                          : 'Current reasoning effort · ${_effortLabel(context, current)}'),
+                          ? '当前推理强度 · ${effortLabel(context, current)}'
+                          : 'Current reasoning effort · ${effortLabel(context, current)}'),
                     ),
                   ),
                 if (widget.selected != null)
@@ -262,7 +264,7 @@ class _ReasoningSheetState extends State<_ReasoningSheet> {
                   child: Text(context.agmaText('刷新', 'Refresh')),
                 ),
                 for (final item in options)
-                  option(item.id, _effortLabel(context, item.id, item.name)),
+                  option(item.id, effortLabel(context, item.id, item.name)),
               ] else if (data == null || data.options.isEmpty)
                 ListTile(
                   title: Text(
@@ -278,11 +280,11 @@ class _ReasoningSheetState extends State<_ReasoningSheet> {
                   context.agmaText('沿用当前设置', 'Keep current setting'),
                   subtitle: data.current == null
                       ? null
-                      : _effortLabel(context, data.current!),
+                      : effortLabel(context, data.current!),
                 ),
                 const Divider(),
                 for (final item in data.options)
-                  option(item.id, _effortLabel(context, item.id, item.name)),
+                  option(item.id, effortLabel(context, item.id, item.name)),
               ],
             ],
           );

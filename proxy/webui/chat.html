@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="{{logo}}" type="image/svg+xml">
+  <title>本机对话 · {{.Brand}}</title>
+  <style>{{styles}}</style>
+</head>
+<body class="chat-page">
+{{template "console-header" .}}
+<div class="chat-console chat-shell" data-chat-status="/chat/status"{{if .Selected}} data-project="{{.Selected.ProjectID}}" data-thread="{{.Selected.ThreadID}}"{{end}}>
+  <aside class="chat-sidebar" aria-label="本机会话列表">
+    <div class="chat-sidebar-head">
+      <div class="chat-sidebar-title">
+        <h1>会话</h1>
+        <span class="chat-count">{{.Count}}</span>
+      </div>
+      <label class="chat-search">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.8 12.8 17 17"/></svg>
+        <input id="chat-search" type="search" placeholder="搜索标题、项目或宿主" autocomplete="off" aria-label="搜索会话">
+      </label>
+      <div class="chat-status-strip" id="chat-status-strip" role="group" aria-label="按状态筛选会话"></div>
+    </div>
+    <nav class="chat-session-list" id="chat-session-list" aria-label="会话">
+      {{range .Rows}}
+      <a class="chat-session{{if and $.Selected (eq $.Selected.ThreadID .ThreadID) (eq $.Selected.ProjectID .ProjectID)}} is-active{{end}}"
+         href="{{chatHref .ProjectID .ThreadID}}"
+         data-search="{{.Title}} {{.Project}} {{.HostLabel}} {{.StatusLabel}}">
+        <div class="chat-session-top">
+          <span class="chat-session-title">{{.Title}}</span>
+          <span class="status {{.StatusClass}}">{{.StatusLabel}}</span>
+        </div>
+        <div class="chat-session-meta">{{.Project}} · {{.HostLabel}}</div>
+      </a>
+      {{else}}
+      <p class="chat-empty-list">暂无可观察的会话。</p>
+      {{end}}
+    </nav>
+  </aside>
+
+  <main class="chat-main"{{if .Selected}} data-active="{{if .Active}}1{{else}}0{{end}}" data-project="{{.Selected.ProjectID}}" data-thread="{{.Selected.ThreadID}}"{{end}}>
+    {{if .Selected}}
+    <header class="chat-main-head">
+      <div class="chat-main-ident">
+        <h2 id="chat-main-title">{{.Selected.Title}}</h2>
+        <div class="chat-main-meta" id="chat-main-meta">
+          <span class="status {{.Selected.StatusClass}}">{{.Selected.StatusLabel}}</span>
+          <span>{{.Selected.Project}}</span>
+          <span>{{.Selected.HostLabel}}</span>
+          {{if .Selected.Model}}<span>{{.Selected.Model}}</span>{{end}}
+        </div>
+      </div>
+      <div class="chat-main-actions">
+        <span class="chat-sync" id="chat-sync" aria-label="最近同步时间"></span>
+        <label class="chat-auto-refresh"><input type="checkbox" id="chat-auto-refresh" checked> 自动刷新</label>
+        <a class="chat-refresh-link" href="#" id="chat-refresh-link" data-project="{{.Selected.ProjectID}}" data-thread="{{.Selected.ThreadID}}" title="刷新当前会话">刷新</a>
+        <a class="chat-observe-link" href="/tasks?project={{.Selected.ProjectID}}&amp;thread={{.Selected.ThreadID}}" id="chat-observe-link">任务观察</a>
+      </div>
+    </header>
+
+    {{if .Error}}<p role="alert" class="chat-banner is-error">{{.Error}}</p>{{end}}
+    {{if eq .Selected.Status "approval"}}
+    <a class="chat-banner is-approval" id="chat-approval-banner" role="status"{{if ne .Selected.Status "approval"}} hidden{{end}}
+       href="/tasks?project={{.Selected.ProjectID}}&amp;thread={{.Selected.ThreadID}}">
+      <span>该会话有待审批动作，请到「任务观察」处理。</span>
+      <span class="chat-banner-action">前往处理</span>
+    </a>
+    {{end}}
+
+    <section class="chat-messages" id="chat-messages" aria-label="消息记录" aria-busy="false">
+      <span class="sr-only" id="chat-live" role="status" aria-live="polite"></span>
+      <button type="button" class="chat-jump" id="chat-jump" hidden>有新消息 · 回到最新</button>
+      {{range .Messages}}
+      <article class="chat-row{{if eq .Role "user"}} is-user{{else}} is-agent{{end}}">
+        <div class="chat-avatar" aria-hidden="true">{{if eq .Role "user"}}U{{else}}A{{end}}</div>
+        <div class="chat-body">
+          <div class="chat-meta">{{if eq .Role "user"}}用户{{else}}Agent{{end}}</div>
+          <div class="chat-bubble" data-markdown="1" data-raw="{{.Text}}">{{.Text}}</div>
+        </div>
+      </article>
+      {{else}}
+      <div class="chat-empty-messages">
+        <p>该会话暂无可显示的文字消息。</p>
+        <a href="{{chatHref .Selected.ProjectID .Selected.ThreadID}}" id="chat-empty-refresh">重新读取</a>
+      </div>
+      {{end}}
+    </section>
+
+    <div class="chat-composer-wrap">
+      <div class="chat-feedback" id="chat-feedback" role="status"{{if .Notice}} data-kind="error"{{else if .Sent}} data-kind="success"{{else}} hidden{{end}}>
+        {{if .Notice}}{{.Notice}}{{else if .Sent}}已提交给 Agent，消息正在处理。{{end}}
+      </div>
+      <form class="chat-composer" action="/chat/send" method="post" id="chat-composer" data-stream="/chat/stream"{{if .Settings.ConfirmPermission}} data-confirm-permission="1"{{end}}>
+        <input type="hidden" name="project" value="{{.Selected.ProjectID}}">
+        <input type="hidden" name="thread" value="{{.Selected.ThreadID}}">
+        <div class="chat-opts" id="chat-opts">
+          <div class="chat-opt" data-control="model"{{if not .Settings.Models}} hidden{{end}}>
+            <span class="chat-opt-name">模型</span>
+            <div class="chat-select" data-name="model">
+              <button type="button" class="chat-select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="选择模型"><span class="chat-select-value"></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+              <ul class="chat-select-menu" role="listbox" aria-label="模型选项" hidden></ul>
+              <input type="hidden" name="model" value="">
+            </div>
+          </div>
+          <div class="chat-opt" data-control="reasoning_effort"{{if not .Settings.Reasonings}} hidden{{end}}>
+            <span class="chat-opt-name">推理强度</span>
+            <div class="chat-select" data-name="reasoning_effort">
+              <button type="button" class="chat-select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="选择推理强度"><span class="chat-select-value"></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+              <ul class="chat-select-menu" role="listbox" aria-label="推理强度选项" hidden></ul>
+              <input type="hidden" name="reasoning_effort" value="">
+            </div>
+          </div>
+          <div class="chat-opt" data-control="permission_mode"{{if not .Settings.Permissions}} hidden{{end}}>
+            <span class="chat-opt-name">安全权限</span>
+            <div class="chat-select" data-name="permission_mode" id="chat-permission">
+              <button type="button" class="chat-select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="选择安全权限"><span class="chat-select-value"></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+              <ul class="chat-select-menu" role="listbox" aria-label="安全权限选项" hidden></ul>
+              <input type="hidden" name="permission_mode" value="">
+            </div>
+          </div>
+          <label class="chat-confirm" id="chat-confirm"{{if not .Settings.ConfirmPermission}} hidden{{end}}>
+            <input type="checkbox" name="permission_confirmed" value="1"> 我已确认放宽权限范围
+          </label>
+          <span class="chat-opts-note" id="chat-opts-note" hidden></span>
+        </div>
+        <div class="chat-input-row">
+          <label class="sr-only" for="chat-prompt">发送给当前 Agent 的消息</label>
+          <textarea id="chat-prompt" name="prompt" rows="2" placeholder="发送消息给当前 Agent（Enter 发送，Shift+Enter 换行）" aria-describedby="chat-help"></textarea>
+          <button type="submit" class="chat-send">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h12M10 4l6 6-6 6"/></svg>
+            <span>发送</span>
+          </button>
+        </div>
+      </form>
+      <div class="chat-composer-foot">
+        <span id="chat-help">Enter 发送 · Shift+Enter 换行 · 仅本机回环</span>
+        <span id="chat-field-error" class="chat-field-error" role="alert" hidden>请输入消息内容</span>
+      </div>
+    </div>
+    {{else}}
+    <div class="chat-empty-main">
+      <h2>选择一个会话开始</h2>
+      <p>左侧列出本机 Proxy 可读取的 Agent 会话，选中后查看并继续对话。</p>
+    </div>
+    {{end}}
+  </main>
+</div>
+<script src="{{chatMarkedScript}}"></script>
+<script src="{{chatScript}}"></script>
+</body>
+</html>

@@ -8,10 +8,17 @@ class ThreadStatus extends StatelessWidget {
     super.key,
     this.unread = false,
     this.stale = false,
+    this.singleLine = false,
+    this.writerOwner,
   });
   final String status;
   final bool unread;
   final bool stale;
+  final bool singleLine;
+  final String? writerOwner;
+
+  static String runningLabel(BuildContext context) =>
+      context.agmaText('运行中', 'Running');
 
   @override
   Widget build(BuildContext context) {
@@ -20,8 +27,18 @@ class ThreadStatus extends StatelessWidget {
     final attention = theme.brightness == Brightness.dark
         ? Colors.orange.shade300
         : Colors.orange.shade900;
+    final owner = switch (stale ? 'unknown' : writerOwner) {
+      'desktop' when singleLine => 'Desktop',
+      'proxy' when singleLine => 'Proxy',
+      'other' when singleLine => context.agmaText('其他进程', 'Other process'),
+      'desktop' => context.agmaText('持有方 · Desktop', 'Holder · Desktop'),
+      'proxy' => context.agmaText('持有方 · Proxy', 'Holder · Proxy'),
+      'other' => context.agmaText('持有方 · 其他进程', 'Holder · Other process'),
+      'none' => context.agmaText('无人持有', 'No holder'),
+      _ => context.agmaText('持有方待查', 'Holder unknown'),
+    };
     final (label, color) = switch (stale ? 'stale' : status) {
-      'running' => (context.agmaText('运行中', 'Running'), colors.primary),
+      'running' => (runningLabel(context), colors.primary),
       'approval' => (context.agmaText('待审批', 'Approval required'), attention),
       'input' => (context.agmaText('等待输入', 'Waiting for input'), attention),
       'idle' => (context.agmaText('空闲', 'Idle'), colors.onSurfaceVariant),
@@ -30,7 +47,7 @@ class ThreadStatus extends StatelessWidget {
         colors.onSurfaceVariant,
       ),
       'not_loaded' => (
-        context.agmaText('未载入', 'Not loaded'),
+        context.agmaText('运行状态待查', 'Status unknown'),
         colors.onSurfaceVariant,
       ),
       'error' => (context.agmaText('运行异常', 'Execution error'), colors.error),
@@ -56,6 +73,12 @@ class ThreadStatus extends StatelessWidget {
         colors.onSurfaceVariant,
       ),
     };
+    if (status == 'completed' && !stale && !unread) {
+      return Text(
+        label,
+        style: theme.textTheme.bodySmall?.copyWith(color: color),
+      );
+    }
     final statusIcon = Icon(
       switch (status) {
         _ when stale => Icons.sync_problem_outlined,
@@ -106,7 +129,7 @@ class ThreadStatus extends StatelessWidget {
         ),
       );
     }
-    return Row(
+    final state = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (unread && !stale)
@@ -116,14 +139,16 @@ class ThreadStatus extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(Icons.circle, color: colors.error, size: 10),
-                const SizedBox(width: 4),
-                Text(
-                  context.agmaText('未读', 'Unread'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.error,
-                    fontWeight: FontWeight.w700,
+                if (!singleLine || writerOwner == null)
+                  const SizedBox(width: 4),
+                if (!singleLine || writerOwner == null)
+                  Text(
+                    context.agmaText('未读', 'Unread'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.error,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
               ],
             ),
           )
@@ -133,7 +158,10 @@ class ThreadStatus extends StatelessWidget {
         Flexible(
           child: Text(
             label,
-            maxLines: MediaQuery.textScalerOf(context).scale(14) >= 20 ? 2 : 1,
+            maxLines:
+                !singleLine && MediaQuery.textScalerOf(context).scale(14) >= 20
+                ? 2
+                : 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               color: color,
@@ -143,5 +171,42 @@ class ThreadStatus extends StatelessWidget {
         ),
       ],
     );
+    Widget explainStatus(Widget child) {
+      if (stale || status != 'not_loaded') return child;
+      return Tooltip(
+        message: context.agmaText(
+          '当前宿主未载入此会话，无法确认运行状态。',
+          'The current host has not loaded this conversation. Its running status is unknown.',
+        ),
+        child: child,
+      );
+    }
+
+    if (writerOwner == null) return explainStatus(state);
+    final holder = Text(
+      owner,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: colors.onSurfaceVariant,
+      ),
+    );
+    final info = singleLine
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: holder),
+              const SizedBox(width: 8),
+              Flexible(child: state),
+            ],
+          )
+        : Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 4,
+            children: [holder, state],
+          );
+    return explainStatus(info);
   }
 }

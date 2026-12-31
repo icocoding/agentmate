@@ -40,7 +40,7 @@ func TestConsoleHomeShowsPairingAndDevices(t *testing.T) {
 	w := httptest.NewRecorder()
 	WriteDirect(w, http.StatusOK, DirectPage{Label: "Fixture computer", ShowConnections: true})
 	body := w.Body.String()
-	for _, text := range []string{"Proxy 运行中", "Fixture computer", "已授权设备", `value="invite"`, `href="/connections"`} {
+	for _, text := range []string{"Proxy 运行中", "Fixture computer", "已授权设备", `value="invite"`, `href="/connections"`, `href="/tasks"`} {
 		if !strings.Contains(body, text) {
 			t.Errorf("console home is missing %q", text)
 		}

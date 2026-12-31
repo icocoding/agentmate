@@ -1,7 +1,16 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import '../agentmate_sessions.dart';
 import 'language.dart';
+
+String compactModelName(String model) {
+  final match = RegExp(r'^gpt-(\d+(?:\.\d+)?)-([a-z]+)$').firstMatch(model);
+  if (match == null) return model;
+  final name = match[2]!;
+  return '${match[1]} ${name[0].toUpperCase()}${name.substring(1)}';
+}
 
 /// No change is sent until the user submits a message. The native thread is
 /// authoritative on re-entry and after changes made by another client.
@@ -12,6 +21,8 @@ class ModelPicker extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     this.current,
+    this.effort,
+    this.openSettings,
     this.creating = false,
     this.compact = false,
     this.steering = false,
@@ -24,6 +35,8 @@ class ModelPicker extends StatelessWidget {
   final Future<Json> Function() load;
   final String? selected;
   final String? current;
+  final String? effort;
+  final VoidCallback? openSettings;
   final ValueChanged<String?>? onChanged;
   final bool creating;
   final bool compact;
@@ -36,7 +49,7 @@ class ModelPicker extends StatelessWidget {
   String label(String value) => formatModel?.call(value) ?? value;
 
   Future<void> _open(BuildContext context) async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showAgmaSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -66,21 +79,33 @@ class ModelPicker extends StatelessWidget {
                 '引导当前执行时沿用本轮模型',
                 'Steering uses this turn\'s model',
               )
-            : context.agmaText('选择会话模型', 'Select conversation model'),
+            : openSettings == null
+            ? context.agmaText('选择会话模型', 'Select conversation model')
+            : context.agmaText(
+                '选择模型和推理强度',
+                'Choose model and reasoning effort',
+              ),
         child: TextButton(
           style: TextButton.styleFrom(
             foregroundColor: selected != null && !steering
                 ? Theme.of(context).colorScheme.primary
+                : compact
+                ? Theme.of(context).colorScheme.onSurface
                 : Theme.of(context).colorScheme.onSurfaceVariant,
             minimumSize: const Size(44, 44),
             padding: compact
-                ? const EdgeInsets.symmetric(horizontal: 6)
+                ? EdgeInsets.zero
                 : const EdgeInsets.symmetric(horizontal: 8),
+            textStyle: compact
+                ? Theme.of(context).textTheme.labelLarge
+                      ?.copyWith(letterSpacing: 0)
+                : null,
             tapTargetSize: MaterialTapTargetSize.padded,
           ),
-          onPressed: steering || onChanged == null
+          onPressed: steering
               ? null
-              : () => _open(context),
+              : openSettings ??
+                    (onChanged == null ? null : () => _open(context)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -90,14 +115,26 @@ class ModelPicker extends StatelessWidget {
               ],
               Flexible(
                 child: Text(
-                  title,
+                  compact && !naturalWidth ? compactModelName(title) : title,
                   maxLines: MediaQuery.textScalerOf(context).scale(14) >= 20
                       ? 2
                       : 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (!steering) const Icon(Icons.expand_more_rounded, size: 18),
+              if (effort case final label?) ...[
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (!steering && !compact)
+                const Icon(Icons.expand_more_rounded, size: 18),
             ],
           ),
         ),

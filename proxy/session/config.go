@@ -22,15 +22,16 @@ var requestID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 const ConfigMaxBytes = 128 << 10
 
 type Project struct {
-	SourceID         string               `json:"-"`
-	Native           codex.DesktopProject `json:"-"`
-	Host             string               `json:"host,omitempty"`
-	DesktopSyncSince *time.Time           `json:"desktop_sync_since,omitempty"`
-	ID               string               `json:"id"`
-	Label            string               `json:"label"`
-	Path             string               `json:"path"`
-	Section          string               `json:"section"`
-	NoCreate         bool                 `json:"disable_create"`
+	ExtensionReadOnly bool                 `json:"-"`
+	SourceID          string               `json:"-"`
+	Native            codex.DesktopProject `json:"-"`
+	Host              string               `json:"host,omitempty"`
+	DesktopSyncSince  *time.Time           `json:"desktop_sync_since,omitempty"`
+	ID                string               `json:"id"`
+	Label             string               `json:"label"`
+	Path              string               `json:"path"`
+	Section           string               `json:"section"`
+	NoCreate          bool                 `json:"disable_create"`
 }
 
 type ThreadGrant struct {

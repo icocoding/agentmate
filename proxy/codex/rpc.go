@@ -34,11 +34,13 @@ type rpcReply struct {
 }
 
 type rpcConn struct {
+	writerHost   WriterHost
 	ws           *websocket.Conn
 	done         chan struct{}
 	mu           sync.Mutex
 	seq          uint64
 	pending      map[string]chan rpcReply
+	live         LiveProgress
 	interactions InteractionQueue
 	watched      map[string]struct{}
 }
@@ -59,6 +61,7 @@ func (r *rpcConn) read() {
 			return
 		}
 		if len(message.Result) == 0 && message.Error == nil {
+			r.live.Observe(message.Method, message.Params)
 			r.interactions.Observe(message.ID, message.Method, message.Params)
 			continue
 		}
@@ -98,6 +101,9 @@ func (r *rpcConn) call(ctx context.Context, method string, params any, target an
 		if answer.Error != nil {
 			return answer.Error
 		}
+		if method == "thread/start" || method == "thread/resume" {
+			r.live.ObservePermissionReply(answer.Result)
+		}
 		if err := json.Unmarshal(answer.Result, target); err != nil {
 			return ErrUncertain
 		}
@@ -136,11 +142,14 @@ func connectHostRPC(ctx context.Context, address, token string) (*rpcConn, error
 		"clientInfo":   map[string]string{"name": "agentmate", "title": "AgentMate", "version": "0.1.0"},
 		"capabilities": map[string]bool{"experimentalApi": true},
 	}
-	var init map[string]any
+	var init struct {
+		Home string `json:"codexHome"`
+	}
 	if err := c.call(ctx, "initialize", params, &init); err != nil {
 		_ = ws.Close()
 		return nil, err
 	}
+	c.writerHost = NewWriterHost(init.Home, ws.LocalAddr(), ws.RemoteAddr())
 	if err := c.write(map[string]string{"method": "initialized"}); err != nil {
 		_ = ws.Close()
 		return nil, ErrOffline

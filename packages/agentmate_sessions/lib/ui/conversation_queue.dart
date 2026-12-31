@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../agentmate_sessions.dart';
+import 'chat_image.dart';
 import 'language.dart';
+import 'message_files.dart';
 import 'message_body.dart';
 import 'message_frame.dart';
 
@@ -62,6 +65,7 @@ class OutgoingConversationMessage extends StatelessWidget {
     required this.body,
     required this.files,
     required this.status,
+    this.previews = const [],
     this.editable = false,
     this.edit,
     this.withdraw,
@@ -70,6 +74,7 @@ class OutgoingConversationMessage extends StatelessWidget {
 
   final String body, status;
   final List<String> files;
+  final List<DraftAttachment> previews;
   final bool editable;
   final VoidCallback? edit, withdraw, steer;
 
@@ -80,37 +85,51 @@ class OutgoingConversationMessage extends StatelessWidget {
       own: true,
       grouped: false,
       readText: readText,
-      onLongPress: () => MessageActions.show(
-        context,
-        readText,
-        actions: [
-          if (steer != null)
-            MessageMenuAction(
-              icon: Icons.subdirectory_arrow_right,
-              label: context.agmaText('引导', 'Steer'),
-              onSelected: steer!,
+      onLongPress:
+          readText == null && steer == null && withdraw == null && edit == null
+          ? null
+          : () => MessageActions.show(
+              context,
+              readText,
+              actions: [
+                if (steer != null)
+                  MessageMenuAction(
+                    icon: Icons.subdirectory_arrow_right,
+                    label: context.agmaText('引导', 'Steer'),
+                    onSelected: steer!,
+                  ),
+                if (editable && edit != null)
+                  MessageMenuAction(
+                    icon: Icons.edit_outlined,
+                    label: context.agmaText('编辑', 'Edit'),
+                    onSelected: edit!,
+                  ),
+                if (withdraw != null)
+                  MessageMenuAction(
+                    icon: Icons.undo_rounded,
+                    label: context.agmaText('撤回', 'Withdraw'),
+                    onSelected: withdraw!,
+                  ),
+              ],
             ),
-          if (editable && edit != null)
-            MessageMenuAction(
-              icon: Icons.edit_outlined,
-              label: context.agmaText('编辑', 'Edit'),
-              onSelected: edit!,
-            ),
-          if (withdraw != null)
-            MessageMenuAction(
-              icon: Icons.undo_rounded,
-              label: context.agmaText('撤回', 'Withdraw'),
-              onSelected: withdraw!,
-            ),
-        ],
-      ),
       children: [
         if (body.isNotEmpty) Text(body),
-        if (files.isNotEmpty) Text(files.join('、')),
-        Semantics(
-          liveRegion: true,
-          child: Text(status, style: Theme.of(context).textTheme.labelSmall),
-        ),
+        for (final (index, name) in files.indexed)
+          if (isImageFile(name) &&
+              index < previews.length &&
+              previews[index].name == name)
+            ChatImage(
+              key: ValueKey(previews[index].id),
+              label: name,
+              load: () async => previews[index].bytes,
+            )
+          else
+            Text(name),
+        if (status.isNotEmpty)
+          Semantics(
+            liveRegion: true,
+            child: Text(status, style: Theme.of(context).textTheme.labelSmall),
+          ),
       ],
     );
   }

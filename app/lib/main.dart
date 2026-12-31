@@ -36,6 +36,8 @@ class _AgmaAppState extends State<AgmaApp> {
       localizationsDelegates: AgmaLanguage.delegates,
       theme: ui.agmaTheme(Brightness.light),
       darkTheme: ui.agmaTheme(Brightness.dark),
+      builder: (context, child) =>
+          ui.AgmaWorkspace(child: ui.agmaBackdrop(context, child)),
       home: _CommunityConnections(platform),
     ),
   );

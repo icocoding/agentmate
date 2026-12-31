@@ -121,14 +121,14 @@ func (e *Engine) nativeDSH(ctx context.Context, project Project, native string) 
 	if native == "" {
 		return dsh.Session{}, dsh.ErrMembership
 	}
-	rows, err := e.dsh.Sessions(ctx, project.Path, native, e.pendingDSH(project, native))
-	if err != nil {
-		return dsh.Session{}, err
+	return e.dsh.ReadSession(ctx, project.Path, native, e.pendingDSH(project, native), true)
+}
+
+func dshApprovals(row dsh.Session, acp int) int {
+	if row.PendingApprovals > acp {
+		return row.PendingApprovals
 	}
-	if len(rows) != 1 {
-		return dsh.Session{}, dsh.ErrMembership
-	}
-	return rows[0], nil
+	return acp
 }
 
 func dshSummary(project Project, row dsh.Session, send bool, execution dshExecution, approvals int) map[string]any {
@@ -152,7 +152,7 @@ func dshSummary(project Project, row dsh.Session, send bool, execution dshExecut
 		"id": dshThread(project.ID, row.ID), "native_id": row.ID, "title": clip(title, 250),
 		"project_id": project.ID, "host": "dsh", "run_status": status, "can_send": send,
 		"updated_at": row.Updated.UTC().Format(time.RFC3339Nano),
-		"model":      row.Model, "reasoning_effort": row.Effort,
+		"model":      row.Model, "reasoning_effort": row.Effort, "permission_mode": row.Permission,
 	}
 }
 
@@ -192,7 +192,7 @@ func (e *Engine) listDSH(ctx context.Context, device string, project Project, gr
 			break
 		}
 		execution, approvals, _ := e.dshExecution(project, dshThread(project.ID, row.ID))
-		items = append(items, dshSummary(project, row, grant.Send, execution, approvals))
+		items = append(items, dshSummary(project, row, grant.Send, execution, dshApprovals(row, approvals)))
 		prior = pageCursor{After: row.ID, Updated: stamp}
 	}
 	response["threads"] = items
@@ -255,11 +255,12 @@ func (e *Engine) readDSH(ctx context.Context, device string, project Project, gr
 		}
 		items = append(items, item)
 	}
+	approvals = dshApprovals(row, approvals)
 	response := map[string]any{"thread": dshSummary(project, row, grant.Send, execution, approvals), "items": items}
 	if usage := e.dshUsage(project, p.Thread, row.Usage); usage != nil {
 		response["harness_usage"] = usage
 	}
-	if timeline && grant.Send && execution.Status != "" {
+	if timeline && grant.Send && (execution.Status != "" || approvals > 0) {
 		response["execution"] = execution
 		response["interaction_count"] = approvals
 	}

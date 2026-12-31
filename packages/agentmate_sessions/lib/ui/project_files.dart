@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
+
 import '../agentmate_sessions.dart';
 import 'file_preview.dart';
 import 'language.dart';
@@ -121,7 +123,10 @@ class _ProjectFilesState extends State<ProjectFilesScreen> {
       if (path.isEmpty) context.agmaText('项目根目录', 'Project root') else path,
     ].join(' / ');
     return Scaffold(
-      appBar: AppBar(title: Text(context.agmaText('项目文件', 'Project files'))),
+      appBar: AppBar(
+        flexibleSpace: const AgmaToolbarSurface(),
+        title: Text(context.agmaText('项目文件', 'Project files')),
+      ),
       body: SafeArea(
         top: false,
         child: Column(

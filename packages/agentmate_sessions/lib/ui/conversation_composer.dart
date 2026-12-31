@@ -9,6 +9,7 @@ class ConversationSettingsRow extends StatelessWidget {
     this.harness = false,
     this.creating = false,
     this.attachment,
+    this.contextRing,
     this.permission,
     this.model,
     this.reasoning,
@@ -17,49 +18,73 @@ class ConversationSettingsRow extends StatelessWidget {
   });
 
   final bool harness, creating;
-  final Widget? attachment, permission, model, reasoning, status, action;
+  final Widget? contextRing,
+      attachment,
+      permission,
+      model,
+      reasoning,
+      status,
+      action;
 
-  List<Widget> fields({required bool leading}) => [
-    if (leading && attachment != null) attachment!,
-    if (leading && permission != null) permission!,
-    if (harness) ...[
-      if (model != null || reasoning != null)
-        Expanded(
-          child: Row(
-            children: [
-              if (model != null) Flexible(child: model!),
-              if (reasoning != null) reasoning!,
-            ],
-          ),
-        )
-      else
-        const Spacer(),
-      if (status != null) status!,
-    ] else ...[
-      if (model != null) Expanded(child: model!),
-      if (reasoning != null) reasoning!,
-      if (status != null) status!,
-    ],
-  ];
+  ConversationSettingsRow withAction(Widget button, {Widget? ring}) =>
+      ConversationSettingsRow(
+        harness: harness,
+        creating: creating,
+        attachment: attachment,
+        permission: permission,
+        model: model,
+        reasoning: reasoning,
+        status: status,
+        action: button,
+        contextRing: ring,
+      );
 
   @override
   Widget build(BuildContext context) {
-    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 20;
-    if (largeText) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(children: [?attachment, ?permission, const Spacer(), ?action]),
-          Row(children: fields(leading: false)),
-        ],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    final modelControls = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(child: Row(children: fields(leading: true))),
-        ?action,
+        ?contextRing,
+        if (model != null) Flexible(child: model!),
+        ?reasoning,
+        if (status != null) Flexible(child: status!),
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final largeText = MediaQuery.textScalerOf(context).scale(14) >= 20;
+        final buttons = [?attachment, ?permission, ?action];
+        // Keep model and effort together when the icon buttons need a separate row.
+        if (model != null &&
+            buttons.isNotEmpty &&
+            (largeText ||
+                constraints.maxWidth <
+                    (contextRing != null ? 148 : 160) + 48 * buttons.length)) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              modelControls,
+              Row(
+                children: [?attachment, const Spacer(), ?permission, ?action],
+              ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            ?attachment,
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: modelControls,
+              ),
+            ),
+            ?permission,
+            ?action,
+          ],
+        );
+      },
     );
   }
 }
@@ -75,60 +100,67 @@ class ConversationComposer extends StatelessWidget {
     required this.onSubmitted,
     required this.settings,
     this.editing = false,
+    this.keyboardVisible = false,
     this.cancelEdit,
     this.saveEdit,
   });
 
   final TextEditingController controller;
   final FocusNode? focusNode;
-  final bool readOnly, editing;
+  final bool readOnly, editing, keyboardVisible;
   final String? hint;
   final ValueChanged<String> onChanged, onSubmitted;
   final Widget settings;
   final VoidCallback? cancelEdit, saveEdit;
 
   @override
-  Widget build(BuildContext context) => ComposerFrame(
-    children: [
-      ComposerInput(
-        controller: controller,
-        focusNode: focusNode,
-        readOnly: readOnly,
-        action: editing ? TextInputAction.done : TextInputAction.send,
-        hint: hint ?? context.agmaText('给智能体发消息', 'Message the agent'),
-        onChanged: onChanged,
-        onSubmitted: onSubmitted,
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(5, 0, 5, 4),
-        child: editing
-            ? Row(
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 12),
-                      child: Text(
-                        context.agmaText('编辑排队消息', 'Edit queued message'),
+  Widget build(BuildContext context) {
+    final input = ComposerInput(
+      key: ValueKey(editing),
+      controller: controller,
+      focusNode: editing ? null : focusNode,
+      autofocus: editing,
+      keyboardVisible: keyboardVisible,
+      readOnly: readOnly,
+      action: editing ? TextInputAction.done : TextInputAction.send,
+      hint: hint ?? context.agmaText('给智能体发消息', 'Message the agent'),
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+    );
+    return ComposerFrame(
+      children: [
+        input,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(5, 0, 5, 4),
+          child: editing
+              ? Row(
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 12),
+                        child: Text(
+                          context.agmaText('编辑排队消息', 'Edit queued message'),
+                        ),
                       ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: cancelEdit,
-                    child: Text(context.agmaText('取消', 'Cancel')),
-                  ),
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: controller,
-                    builder: (context, value, _) => TextButton(
-                      onPressed: value.text.trim().isEmpty ? null : saveEdit,
-                      child: Text(context.agmaText('保存编辑', 'Save edits')),
+                    TextButton(
+                      onPressed: cancelEdit,
+                      child: Text(context.agmaText('取消', 'Cancel')),
                     ),
-                  ),
-                ],
-              )
-            : settings,
-      ),
-    ],
-  );
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: controller,
+                      builder: (context, value, _) => TextButton(
+                        onPressed: value.text.trim().isEmpty ? null : saveEdit,
+                        child: Text(context.agmaText('保存编辑', 'Save edits')),
+                      ),
+                    ),
+                  ],
+                )
+              : settings,
+        ),
+      ],
+    );
+  }
 }
 
 class StopConversationButton extends StatelessWidget {
@@ -137,7 +169,15 @@ class StopConversationButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => IconButton.filledTonal(
+  Widget build(BuildContext context) => IconButton.filled(
+    style: IconButton.styleFrom(
+      backgroundColor: const Color(0xffda5c04),
+      foregroundColor: Colors.white,
+      fixedSize: const Size.square(34),
+      minimumSize: const Size.square(34),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.padded,
+    ),
     tooltip: context.agmaText('停止执行', 'Stop'),
     onPressed: onPressed,
     icon: const Icon(Icons.stop_rounded, size: 20),

@@ -1,30 +1,39 @@
 import 'package:flutter/material.dart';
 
+import 'overlays.dart';
+
 import '../agentmate_sessions.dart';
 import 'language.dart';
 
 class ConversationAttachmentMenu extends StatelessWidget {
-  const ConversationAttachmentMenu({super.key, required this.onSelected});
+  const ConversationAttachmentMenu({
+    super.key,
+    required this.onSelected,
+    this.extraActions = const [],
+  });
   final ValueChanged<bool>? onSelected;
+  // Host features can extend the shared picker without replacing the composer.
+  final List<AgmaAction<VoidCallback>> extraActions;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<bool>(
+  Widget build(BuildContext context) => AgmaPopupButton<VoidCallback>(
     tooltip: context.agmaText('添加附件', 'Add attachment'),
     enabled: onSelected != null,
-    onSelected: onSelected,
-    icon: DecoratedBox(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .075),
+    onSelected: (action) => action(),
+    icon: Icons.add_rounded,
+    size: 26,
+    actions: [
+      AgmaAction(
+        () => onSelected?.call(true),
+        Icons.photo_outlined,
+        context.agmaText('照片', 'Photos'),
       ),
-      child: const Padding(
-        padding: EdgeInsets.all(6),
-        child: Icon(Icons.add_rounded, size: 20),
+      AgmaAction(
+        () => onSelected?.call(false),
+        Icons.insert_drive_file_outlined,
+        context.agmaText('文件', 'Files'),
       ),
-    ),
-    itemBuilder: (_) => [
-      PopupMenuItem(value: true, child: Text(context.agmaText('照片', 'Photos'))),
-      PopupMenuItem(value: false, child: Text(context.agmaText('文件', 'Files'))),
+      ...extraActions,
     ],
   );
 }

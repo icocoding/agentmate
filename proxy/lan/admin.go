@@ -22,7 +22,16 @@ type lanAdmin struct {
 	cert                 []byte
 	configPath, revision string
 	configMu             sync.Mutex
+	desktop              desktopCache
+	taskPanel            taskPanel
+	chatSettingsMu       sync.Mutex
+	chatSettingsCache    map[string]chatSettingsEntry
 	active               session.Config
+}
+
+type chatSettingsEntry struct {
+	value     webui.ChatSettings
+	expiresAt time.Time
 }
 
 func serveLANAdmin(service *lanService, address, endpoint string, cert []byte, configPath, revision string, active session.Config, console ConsoleOptions) (func(), error) {
@@ -41,14 +50,18 @@ func serveLANAdmin(service *lanService, address, endpoint string, cert []byte, c
 	handler := &lanAdmin{
 		service: service, host: bind.String(), endpoint: endpoint, csrf: csrf, cert: cert,
 		configPath: configPath, revision: revision, active: active,
-		console: console,
+		console:           console,
+		chatSettingsCache: map[string]chatSettingsEntry{},
 	}
 	server := &http.Server{
 		Handler: handler, ReadHeaderTimeout: 4 * time.Second,
-		ReadTimeout: 5 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second,
+		ReadTimeout: 5 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 20 * time.Second,
 	}
 	go server.Serve(listener)
-	return func() { _ = server.Close() }, nil
+	return func() {
+		_ = server.Close()
+		handler.taskPanel.close()
+	}, nil
 }
 
 func (a *lanAdmin) consoleBrand() string {
@@ -66,7 +79,7 @@ func (a *lanAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	switch {
 	case r.URL.Path == webui.ConnectionsPath && a.console.SettingsURL != "":
 		if r.Method != http.MethodGet {
@@ -94,6 +107,16 @@ func (a *lanAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && r.URL.Path == webui.ProjectScriptPath:
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 		_, _ = w.Write([]byte(webui.ProjectScript))
+	case r.Method == http.MethodGet && r.URL.Path == webui.DesktopScriptPath:
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		_, _ = w.Write([]byte(webui.DesktopScript))
+	case r.Method == http.MethodGet && r.URL.Path == webui.TaskScriptPath:
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		_, _ = w.Write([]byte(webui.TaskScript))
+	case r.URL.Path == webui.TasksPath:
+		a.tasks(w, r, false)
+	case r.URL.Path == webui.TaskStatusPath:
+		a.tasks(w, r, true)
 	case r.Method == http.MethodGet && r.URL.Path == webui.PairScriptPath:
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 		_, _ = w.Write([]byte(webui.PairScript))
@@ -110,6 +133,20 @@ func (a *lanAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.NotFound(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == webui.ChatPath:
+		a.chat(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == webui.ChatStatusPath:
+		a.chatStatus(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == webui.ChatMessagesPath:
+		a.chatMessages(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == webui.ChatStreamPath:
+		a.chatStream(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == webui.ChatSendPath:
+		a.chatSend(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == webui.ChatScriptPath:
+		a.chatAssets(w, r, false)
+	case r.Method == http.MethodGet && r.URL.Path == webui.ChatMarkedScriptPath:
+		a.chatAssets(w, r, true)
 	case r.Method == http.MethodGet && r.URL.Path == webui.DirectPath:
 		a.page(w, http.StatusOK, "")
 	case r.Method == http.MethodGet && r.URL.Path == webui.LegacyDirectPath:
@@ -127,7 +164,7 @@ func (a *lanAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		switch r.PostForm.Get("action") {
 		case "invite":
-			err = a.service.generateInvitation(a.endpoint, a.cert, nil)
+			err = a.service.generateInvitation(a.service.endpoint(a.endpoint), a.cert, nil)
 		case "approve":
 			err = a.service.approve(r.PostForm.Get("code"), lanDevice{UseProxyProjects: true})
 		case "revoke":
@@ -166,7 +203,7 @@ func (a *lanAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (a *lanAdmin) page(w http.ResponseWriter, status int, message string) {
 	page := webui.DirectPage{
-		Brand: a.consoleBrand(), CSRF: a.csrf, Endpoint: a.endpoint,
+		Brand: a.consoleBrand(), CSRF: a.csrf, Endpoint: a.service.endpoint(a.endpoint),
 		Error: message, ShowConnections: a.configPath != "",
 	}
 	a.service.mu.Lock()

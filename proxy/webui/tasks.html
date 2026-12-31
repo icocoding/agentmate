@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="{{logo}}" type="image/svg+xml">
+  <title>任务观察 · {{.Brand}}</title>
+  <style>{{styles}}</style>
+</head>
+<body class="tasks-page">
+{{template "console-header" .}}
+<main class="tasks-console" data-tasks-status="/tasks/status" data-project="{{.Project}}" data-thread="{{.Thread}}">
+  <div class="mode-heading">
+    <h1>任务观察</h1>
+    <p class="tasks-updated" id="tasks-updated">{{if .GeneratedAt}}更新于 {{.GeneratedAt}}{{else}}正在读取本机会话{{end}}</p>
+  </div>
+  <p class="tasks-lead">按管理员巡检本机 Agent：先看要处理的，再看正在执行的。这里只读，不会发送、停止或改写任务。</p>
+  {{if .Error}}<p role="alert" class="direct-error notice">{{.Error}}</p>{{end}}
+  {{if .Note}}<p role="status" class="notice" id="tasks-note">{{.Note}}</p>{{else}}<p role="status" class="notice" id="tasks-note" hidden></p>{{end}}
+  <p class="tasks-attention{{if not .Attention}} is-clear{{end}}" id="tasks-attention" role="status">{{.AttentionText}}</p>
+  <div class="tasks-filters" role="toolbar" aria-label="按状态筛选会话">
+    <button type="button" class="tasks-filter is-active" data-filter="all" id="filter-all">全部 <span id="count-total">{{.Counts.Total}}</span></button>
+    <button type="button" class="tasks-filter" data-filter="attention" id="filter-attention">需处理 <span id="count-wait">{{.Attention}}</span></button>
+    <button type="button" class="tasks-filter" data-filter="live" id="filter-live">正在执行 <span id="count-active">{{.Counts.Active}}</span></button>
+    <button type="button" class="tasks-filter" data-filter="idle" id="filter-idle">空闲 <span id="count-idle">{{.Counts.Idle}}</span></button>
+    <label class="tasks-search">
+      <span>查找会话</span>
+      <input id="task-search" type="search" placeholder="标题、项目或宿主" autocomplete="off">
+    </label>
+  </div>
+  <div class="tasks-layout">
+    <section class="panel" aria-labelledby="task-list-title">
+      <div class="mode-heading">
+        <h2 id="task-list-title">会话队列</h2>
+        <span class="status" id="task-list-count">{{.Counts.Total}} 个</span>
+      </div>
+      <div id="task-list">
+        {{range .Groups}}
+        <section class="task-group">
+          <h3 class="task-group-title">{{.Title}} <span>{{len .Tasks}}</span></h3>
+          {{range .Tasks}}
+          <a class="task-row{{if and (eq $.Project .ProjectID) (eq $.Thread .ThreadID)}} is-selected{{end}}" href="/tasks?project={{.ProjectID}}&amp;thread={{.ThreadID}}">
+            <div>
+              <h3>{{.Title}}</h3>
+              <small>{{.Project}} · {{.HostLabel}}{{if .UpdatedAt}} · {{.UpdatedAt}}{{end}}</small>
+              {{if .Now}}<p class="task-now">{{.Now}}</p>{{end}}
+            </div>
+            <span class="status {{.StatusClass}}">{{.StatusLabel}}</span>
+          </a>
+          {{end}}
+        </section>
+        {{else}}
+        <p id="task-empty">{{if .GeneratedAt}}当前没有可观察的会话。{{else}}正在读取本机会话…{{end}}</p>
+        {{end}}
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="task-detail-title">
+      <div class="mode-heading">
+        <h2 id="task-detail-title">当前会话</h2>
+        {{if .Selected}}<span class="status {{.Selected.StatusClass}}" id="task-detail-status">{{.Selected.StatusLabel}}</span>{{else}}<span class="status" id="task-detail-status" hidden></span>{{end}}
+      </div>
+      <div id="task-detail">
+        {{if .Selected}}
+        <p class="task-detail-title">{{.Selected.Title}}</p>
+        <dl class="task-meta">
+          <div><dt>项目</dt><dd>{{.Selected.Project}}</dd></div>
+          <div><dt>宿主</dt><dd>{{.Selected.HostLabel}}</dd></div>
+          {{if .Selected.Model}}<div><dt>模型</dt><dd>{{.Selected.Model}}</dd></div>{{end}}
+          {{if .Selected.Effort}}<div><dt>推理</dt><dd>{{.Selected.Effort}}</dd></div>{{end}}
+        </dl>
+        {{if .NowText}}
+        <div class="task-now-box">
+          <small>此刻</small>
+          <p>{{.NowText}}</p>
+        </div>
+        {{end}}
+        {{if .Events}}
+        <ol class="task-events">
+          {{range .Events}}
+          <li>
+            <span class="status">{{.Label}}</span>
+            {{if .Preview}}<code>{{.Preview}}</code>{{else if .Text}}<p>{{.Text}}</p>{{else}}<p>这条进度没有可显示的文字。</p>{{end}}
+          </li>
+          {{end}}
+        </ol>
+        {{else}}
+        <p>这个会话还没有可显示的进度。</p>
+        {{end}}
+        {{else}}
+        <p>{{if .GeneratedAt}}当前没有可打开的会话。{{else}}正在读取会话详情…{{end}}</p>
+        {{end}}
+      </div>
+    </section>
+  </div>
+  <section class="panel" aria-labelledby="receipt-title">
+    <div class="mode-heading">
+      <h2 id="receipt-title">提交回执</h2>
+    </div>
+    <div id="receipt-list">
+      {{range .Receipts}}
+      <article class="receipt-row{{if .NeedsCheck}} is-alert{{end}}">
+        <div>
+          <h3>{{.StateLabel}}</h3>
+          <small>{{.MethodLabel}}{{if .ProjectLabel}} · {{.ProjectLabel}}{{end}}{{if .ThreadLabel}} · {{.ThreadLabel}}{{end}}</small>
+        </div>
+        <code>{{.RequestShort}}</code>
+      </article>
+      {{else}}
+      <p>还没有本机提交回执。</p>
+      {{end}}
+    </div>
+  </section>
+</main>
+<script src="/assets/tasks.js"></script>
+</body>
+</html>

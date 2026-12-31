@@ -557,6 +557,7 @@ func TestDSHSummaryDistinguishesDesktopUseFromRunningTurn(t *testing.T) {
 		{"desktop turn", dsh.Session{ID: "s", Busy: true, OpenTurn: "3"}, dshExecution{}, 0, "running"},
 		{"proxy turn", dsh.Session{ID: "s"}, dshExecution{Turn: "1"}, 0, "running"},
 		{"approval", dsh.Session{ID: "s", Busy: true}, dshExecution{Turn: "1"}, 1, "approval"},
+		{"desktop approval", dsh.Session{ID: "s", Busy: true, OpenTurn: "3", PendingApprovals: 1}, dshExecution{}, dshApprovals(dsh.Session{PendingApprovals: 1}, 0), "approval"},
 	}
 	for _, c := range cases {
 		got := dshSummary(project, c.row, true, c.execution, c.approvals)["run_status"]
