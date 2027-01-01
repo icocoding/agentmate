@@ -17,7 +17,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.22"
+          go-version: "1.25.7"
           cache: true
 
       - uses: actions/setup-node@v4
@@ -26,26 +26,64 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.50.3"
+          flutter-version: "3.47.1"
           channel: stable
           cache: true
 
       - name: Test and pack
         run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          test "$(cat proxy/cmd/agentmate-proxy/version.txt)" = "$version"
+          test "$(awk '/^version:/ {print $2}' app/pubspec.yaml | cut -d+ -f1)" = "$version"
+          go test ./...
           npm test
           npm run pack:dist
 
       - name: Build Android APK
         run: |
           set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
           cd app
           flutter pub get
-          flutter build apk --release
-          cd ..
+          flutter analyze --no-pub
+          flutter test --no-pub
+          flutter build apk --release --no-pub
+
+      - name: Sign and verify Android APK
+        env:
+          AGMA_RELEASE_KEYSTORE: ${{ secrets.AGMA_RELEASE_KEYSTORE }}
+          AGMA_RELEASE_STORE_PASSWORD: ${{ secrets.AGMA_RELEASE_STORE_PASSWORD }}
+          AGMA_RELEASE_KEY_ALIAS: ${{ secrets.AGMA_RELEASE_KEY_ALIAS }}
+          AGMA_RELEASE_KEY_PASSWORD: ${{ secrets.AGMA_RELEASE_KEY_PASSWORD }}
+          AGMA_RELEASE_CERT_SHA256: ${{ vars.AGMA_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
           test -f app/build/app/outputs/flutter-apk/app-release.apk
-          cp app/build/app/outputs/flutter-apk/app-release.apk "dist/agma-community-${version}.apk"
-          cp "dist/agma-community-${version}.apk" dist/agma-community-latest.apk
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          tools="$(dirname "$tools")"
+          apk="dist/agma-community-${version}.apk"
+          unsigned="app/build/app/outputs/flutter-apk/app-release.apk"
+          : "${AGMA_RELEASE_KEYSTORE:?Missing base64 release keystore}"
+          : "${AGMA_RELEASE_STORE_PASSWORD:?Missing store password}"
+          : "${AGMA_RELEASE_KEY_ALIAS:?Missing key alias}"
+          : "${AGMA_RELEASE_KEY_PASSWORD:?Missing key password}"
+          : "${AGMA_RELEASE_CERT_SHA256:?Missing approved certificate digest}"
+          umask 077
+          keystore="$(mktemp "$RUNNER_TEMP/agma-signing.XXXXXX")"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$AGMA_RELEASE_KEYSTORE" | openssl base64 -d -A > "$keystore"
+          "$tools/zipalign" -c -P 16 4 "$unsigned"
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$AGMA_RELEASE_KEY_ALIAS" \
+            --ks-pass env:AGMA_RELEASE_STORE_PASSWORD --key-pass env:AGMA_RELEASE_KEY_PASSWORD \
+            --out "$apk" "$unsigned"
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-cert"
+          actual="$(awk '/certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/apk-cert" | sort -u)"
+          expected="$(printf '%s' "$AGMA_RELEASE_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test "$actual" = "$expected"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-info"
+          grep -F "package: name='app.cocoding.agentmate'" "$RUNNER_TEMP/apk-info" | grep -F "versionName='$version'"
+          cp "$apk" dist/agma-community-latest.apk
 
       - name: Prepare latest install package
         run: |

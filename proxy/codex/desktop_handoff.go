@@ -86,9 +86,29 @@ func canOpenDesktop(thread Thread) bool {
 		localObservation(thread, func(io.ReaderAt, int64) *bool { return new(bool) }) != nil
 }
 
+// A resumed thread can report the resolved path of a symlinked sessions
+// directory. Require the same local rollout, never just a matching basename.
+func sameDesktopThread(original, current Thread) bool {
+	if current.ID != original.ID || current.CWD != original.CWD {
+		return false
+	}
+	if current.Path == original.Path {
+		return true
+	}
+	if !canOpenDesktop(current) {
+		return false
+	}
+	before, err := os.Stat(original.Path)
+	if err != nil {
+		return false
+	}
+	after, err := os.Stat(current.Path)
+	return err == nil && os.SameFile(before, after)
+}
+
 // A fresh thread has no durable rollout until its first turn or a title is
 // saved. Name it before unloading so Desktop can open the same native ID.
-func (d *DesktopHandoffs) Send(ctx context.Context, call Call, thread Thread, request string, input []map[string]any, title string) error {
+func (d *DesktopHandoffs) Send(ctx context.Context, call Call, host WriterHost, thread Thread, request string, input []map[string]any, title string) error {
 	if ExecutionHost(thread) == "" {
 		return ErrDesktopUnavailable
 	}
@@ -115,14 +135,18 @@ func (d *DesktopHandoffs) Send(ctx context.Context, call Call, thread Thread, re
 		deadline, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		for {
-			if _, err := os.Stat(writerPath(id)); err == nil {
+			// A lock file alone cannot distinguish Desktop from another App
+			// Server. Only enqueue once the actual writer belongs to Desktop.
+			owner := WriterOwners(deadline, []WriterTarget{{Thread: thread, Host: host}})[0]
+			switch owner {
+			case "desktop":
 				current, err := Read(deadline, call, id)
-				if err != nil || current.Status.Type != "notLoaded" || current.CWD != thread.CWD {
+				if err != nil || current.Status.Type != "notLoaded" || !sameDesktopThread(thread, current) {
 					return ErrDesktopUnavailable
 				}
-				return Enqueue(deadline, call, id, request, input)
-			} else if !errors.Is(err, os.ErrNotExist) {
-				return err
+				return sendToDesktopWriter(deadline, call, current, host, request, input)
+			case "proxy", "other":
+				return ErrDesktopUnavailable
 			}
 			select {
 			case <-deadline.Done():
@@ -131,6 +155,29 @@ func (d *DesktopHandoffs) Send(ctx context.Context, call Call, thread Thread, re
 			}
 		}
 	})
+}
+
+// The other App Server owns the thread. Never resume it here. An idle Desktop
+// can leave a new submission queued until its exact queue head is started.
+func sendToDesktopWriter(ctx context.Context, call Call, thread Thread, host WriterHost, request string, input []map[string]any) error {
+	submission, err := enqueueSubmission(ctx, call, thread.ID, request, input)
+	if err != nil {
+		return err
+	}
+	// Once accepted, preserve the queued receipt even if starting fails.
+	// A retry must not submit a second copy or start somebody else's message.
+	page, err := ReadQueue(ctx, call, thread.ID, "")
+	if err != nil || len(page.Data) == 0 || page.Data[0].ID != submission || page.Data[0].ClientID != request {
+		return nil
+	}
+	turn, err := LatestActiveTurn(ctx, call, thread.ID)
+	if err != nil || turn != "" {
+		return nil
+	}
+	if WriterOwners(ctx, []WriterTarget{{Thread: thread, Host: host}})[0] == "desktop" {
+		_ = startSubmission(ctx, call, thread.ID, submission)
+	}
+	return nil
 }
 
 // Delivery reports the state of this request only. An unknown result after
@@ -192,7 +239,7 @@ func waitForDesktop(ctx context.Context, call Call, thread Thread, open func(con
 	defer ticker.Stop()
 	for {
 		current, err := Read(ctx, call, thread.ID)
-		if err != nil || current.CWD != thread.CWD || filepath.Base(current.Path) != filepath.Base(thread.Path) {
+		if err != nil || !sameDesktopThread(thread, current) {
 			return "failed"
 		}
 		switch current.Status.Type {
@@ -233,7 +280,7 @@ func (c *Client) SendDesktop(ctx context.Context, d *DesktopHandoffs, thread Thr
 	if c.remote != nil || !c.Connected() {
 		return ErrDesktopUnavailable
 	}
-	if err := d.Send(ctx, c.conn.call, thread, request, input, title); err != nil {
+	if err := d.Send(ctx, c.conn.call, c.conn.writerHost, thread, request, input, title); err != nil {
 		return err
 	}
 	delete(c.conn.watched, thread.ID)

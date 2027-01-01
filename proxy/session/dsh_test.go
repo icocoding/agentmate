@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -234,7 +235,15 @@ func TestDesktopDirectNative(t *testing.T) {
 	root := t.TempDir()
 	project := filepath.Join(root, "project")
 	home := filepath.Join(root, "dsh")
-	statePath := filepath.Join(root, "proxy")
+	// Exercise the relative --state-dir form used by the LAN command.
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	statePath, err := filepath.Rel(cwd, filepath.Join(root, "proxy"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, dir := range []string{project, home, filepath.Join(home, "profiles", "desktop")} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
@@ -243,6 +252,9 @@ func TestDesktopDirectNative(t *testing.T) {
 	project, _ = filepath.EvalSymlinks(project)
 	dshTestWorkspace(t, home, project, nil)
 	var modelCalls atomic.Int32
+	const fixturePNG = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAP0lEQVRYw+3OMQEAIBAAodf+nbWF5wAJWDNnfrLrgJCQkFAdEBISEqoDQkJCQnVASEhIqA4ICQkJ1QEhIaHXLkfjAV/JCw0GAAAAAElFTkSuQmCC"
+	var imageCalls atomic.Int32
+	var held atomic.Bool
 	holdStarted := make(chan struct{}, 1)
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.URL.Path != "/v1/chat/completions" {
@@ -259,6 +271,9 @@ func TestDesktopDirectNative(t *testing.T) {
 			return
 		}
 		reply := "fixture-first-reply"
+		if strings.Contains(string(input.Messages), fixturePNG) {
+			imageCalls.Add(1)
+		}
 		if strings.Contains(string(input.Messages), "fixture-second-message") {
 			reply = "fixture-second-reply"
 			if !strings.Contains(string(input.Messages), "fixture-first-reply") {
@@ -266,7 +281,7 @@ func TestDesktopDirectNative(t *testing.T) {
 			}
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		if strings.Contains(string(input.Messages), "fixture-stop-message") {
+		if strings.Contains(string(input.Messages), "fixture-stop-message") && held.CompareAndSwap(false, true) {
 			_, _ = w.Write([]byte(": isolated stream waiting for stop\n\n"))
 			w.(http.Flusher).Flush()
 			select {
@@ -302,6 +317,9 @@ func TestDesktopDirectNative(t *testing.T) {
         models:
           - id: fixture-model
             name: Agma fixture
+          - id: fixture-vision
+            name: Agma vision fixture
+            input: [text, image]
 `
 	if err := os.WriteFile(filepath.Join(home, "profiles", "desktop", "cordis.patch.yml"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
@@ -454,6 +472,50 @@ func TestDesktopDirectNative(t *testing.T) {
 		t.Fatal("native DSH did not confirm stopping the original request")
 	}
 	t.Log("native DSH stopped the exact running conversation while the local fixture model was still responding")
+	catalog := require(call("phone", "", "models.list", scope)).(map[string]any)
+	images := catalog["image_models"].([]string)
+	if len(images) != 1 || !strings.Contains(images[0], "fixture-vision") {
+		t.Fatalf("expected only the configured image route: %v", images)
+	}
+	const upload = "10000000000000000000000000000005"
+	const imageTurn = "10000000000000000000000000000006"
+	png, err := base64.StdEncoding.DecodeString(fixturePNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk := map[string]any{"project_id": "desktop", "thread_id": receipt.ThreadID,
+		"upload_id": upload, "file_name": "test.png", "file_size": len(png), "offset": 0, "chunk": fixturePNG}
+	require(call("phone", "", "attachments.put", chunk))
+	prompt := map[string]any{"project_id": "desktop", "thread_id": receipt.ThreadID,
+		"model": images[0], "attachments": []string{upload}}
+	if call("different-phone", imageTurn, "messages.send", prompt).OK {
+		t.Fatal("another phone re-used the original upload")
+	}
+	if got := require(call("phone", imageTurn, "messages.send", prompt)).(Receipt); got.State != "submitted" {
+		t.Fatalf("image prompt failed: %+v", got.Error)
+	}
+	awaitReply(imageTurn)
+	if imageCalls.Load() != 1 {
+		t.Fatalf("expected one image request, got %d", imageCalls.Load())
+	}
+	history = require(call("phone", "", "threads.read", scope)).(map[string]any)
+	var messageID string
+	for _, item := range history["items"].([]map[string]any) {
+		if item["image_count"] == 1 {
+			messageID = item["id"].(string)
+		}
+	}
+	preview := map[string]any{"project_id": "desktop", "thread_id": receipt.ThreadID,
+		"message_id": messageID, "image_index": 0}
+	if messageID == "" || require(call("phone", "", "images.preview", preview)).(map[string]string)["data"] != fixturePNG {
+		t.Fatal("the image-only message was not restored from the native journal")
+	}
+	prompt["model"] = options.Model().Current
+	unsupported := require(call("phone", "10000000000000000000000000000007", "messages.send", prompt)).(Receipt)
+	if unsupported.Error == nil || unsupported.Error.Code != "DSH_IMAGE_UNSUPPORTED" {
+		t.Fatalf("the text route should reject the image: %+v", unsupported)
+	}
+	t.Log("image-only prompt, native image history, device isolation and text-only rejection verified")
 	if bad := call("different-phone", "", "requests.status", map[string]any{"request_id": first}); bad.OK {
 		t.Fatal("other device read the receipt")
 	}
@@ -461,6 +523,9 @@ func TestDesktopDirectNative(t *testing.T) {
 		t.Fatal("Codex project read a DSH conversation")
 	}
 	delete(leases, "desktop")
+	if call("phone", "", "images.preview", preview).OK {
+		t.Fatal("revoked grant still allowed image preview")
+	}
 	if call("phone", "", "threads.read", scope).OK || call("phone", "", "requests.status", map[string]any{"request_id": second}).OK || call("phone", busy, "messages.send", send).OK {
 		t.Fatal("revoked grant still allowed reading, writing, or checking a receipt")
 	}
@@ -556,6 +621,8 @@ func TestDSHSummaryDistinguishesDesktopUseFromRunningTurn(t *testing.T) {
 		{"open in desktop", dsh.Session{ID: "s", Busy: true}, dshExecution{}, 0, "desktop"},
 		{"desktop turn", dsh.Session{ID: "s", Busy: true, OpenTurn: "3"}, dshExecution{}, 0, "running"},
 		{"proxy turn", dsh.Session{ID: "s"}, dshExecution{Turn: "1"}, 0, "running"},
+		{"failed turn", dsh.Session{ID: "s", LastTurnFailed: true}, dshExecution{}, 0, "failed"},
+		{"new execution", dsh.Session{ID: "s", LastTurnFailed: true}, dshExecution{Turn: "2"}, 0, "running"},
 		{"approval", dsh.Session{ID: "s", Busy: true}, dshExecution{Turn: "1"}, 1, "approval"},
 		{"desktop approval", dsh.Session{ID: "s", Busy: true, OpenTurn: "3", PendingApprovals: 1}, dshExecution{}, dshApprovals(dsh.Session{PendingApprovals: 1}, 0), "approval"},
 	}

@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/icocoding/agentmate/proxy/codex"
+	"github.com/icocoding/agentmate/proxy/dsh"
 	"github.com/icocoding/agentmate/proxy/localstate"
 	"golang.org/x/sys/unix"
 )
@@ -51,6 +53,10 @@ func (e *Engine) putAttachment(ctx context.Context, device string, grants *map[s
 			return allowed
 		}
 	}
+	return e.storeUpload(device, p)
+}
+
+func (e *Engine) storeUpload(device string, p params) Result {
 	invalid := Reject("BAD_ATTACHMENT", "附件名称、大小或分段无效")
 	if !requestID.MatchString(p.Upload) || !uploadName(p.FileName) || p.FileSize < 1 ||
 		p.FileSize > uploadMax || p.Offset < 0 || p.Offset >= p.FileSize {
@@ -164,15 +170,19 @@ func spaceForUpload(root, scope string) bool {
 	return own < 16 && total < 128
 }
 
-func (e *Engine) prepareAttachments(device, cwd string, p params) ([]map[string]any, *Failure) {
+type uploadedFile struct {
+	id, name string
+	data     []byte
+}
+
+func (e *Engine) uploadedFiles(device string, p params) ([]uploadedFile, *Failure) {
 	invalid := Reject("BAD_ATTACHMENT", "附件未上传完整或已失效").Error
-	copyError := Reject("ATTACHMENT_PROJECT_COPY", "无法把附件保存到当前项目").Error
 	if len(p.Attachments) > 4 {
 		return nil, invalid
 	}
 	scope := attachmentScope(device, p)
 	total := 0
-	paths := make([]codex.LocalAttachment, 0, len(p.Attachments))
+	files := make([]uploadedFile, 0, len(p.Attachments))
 	seen := map[string]bool{}
 	for _, id := range p.Attachments {
 		if seen[id] || !requestID.MatchString(id) {
@@ -199,13 +209,44 @@ func (e *Engine) prepareAttachments(device, cwd string, p params) ([]map[string]
 		if err != nil || len(data) != meta.Size {
 			return nil, invalid
 		}
-		rel := filepath.ToSlash(filepath.Join(attachmentFolder, scope, id, meta.Name))
-		if err := publishAttachment(cwd, rel, data); err != nil {
-			return nil, copyError
+		files = append(files, uploadedFile{id, meta.Name, data})
+	}
+	return files, nil
+}
+
+func (e *Engine) prepareAttachments(device, cwd string, p params) ([]map[string]any, *Failure) {
+	files, failure := e.uploadedFiles(device, p)
+	if failure != nil {
+		return nil, failure
+	}
+	scope := attachmentScope(device, p)
+	paths := make([]codex.LocalAttachment, 0, len(files))
+	for _, file := range files {
+		rel := filepath.ToSlash(filepath.Join(attachmentFolder, scope, file.id, file.name))
+		if err := publishAttachment(cwd, rel, file.data); err != nil {
+			return nil, Reject("ATTACHMENT_PROJECT_COPY", "无法把附件保存到当前项目").Error
 		}
-		paths = append(paths, codex.LocalAttachment{Path: filepath.Join(cwd, filepath.FromSlash(rel)), Image: codex.IsAttachmentImage(data)})
+		paths = append(paths, codex.LocalAttachment{Path: filepath.Join(cwd, filepath.FromSlash(rel)), Image: codex.IsAttachmentImage(file.data)})
 	}
 	return codex.AttachmentInputs(p.Text, paths, true), nil
+}
+
+func (e *Engine) dshImages(device string, p params) ([]dsh.Image, *Failure) {
+	files, failure := e.uploadedFiles(device, p)
+	if failure != nil {
+		return nil, failure
+	}
+	images := make([]dsh.Image, 0, len(files))
+	for _, file := range files {
+		media := http.DetectContentType(file.data)
+		switch media {
+		case "image/png", "image/jpeg", "image/webp", "image/gif":
+			images = append(images, dsh.Image{MediaType: media, Data: file.data})
+		default:
+			return nil, Reject("DSH_IMAGE_FORMAT", "请选择 PNG、JPEG、WebP 或 GIF 图片").Error
+		}
+	}
+	return images, nil
 }
 
 func publishAttachment(root, rel string, data []byte) error {

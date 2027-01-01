@@ -4,6 +4,40 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('community shows confirmed sources and concise session states', (
+    tester,
+  ) async {
+    for (final owner in ['none', 'unknown', null, 'desktop', 'proxy']) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AgmaWorkspace(
+            compactThreadStatus: true,
+            child: Scaffold(
+              body: ThreadStatus(
+                'not_loaded',
+                writerOwner: owner,
+                unread: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('未载入'), findsOneWidget);
+      expect(find.text('未读'), findsOneWidget);
+      expect(find.text('运行中'), findsNothing);
+      expect(find.textContaining('持有'), findsNothing);
+      expect(find.textContaining('待查'), findsNothing);
+      expect(
+        find.text('Desktop'),
+        owner == 'desktop' ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('Proxy'),
+        owner == 'proxy' ? findsOneWidget : findsNothing,
+      );
+    }
+  });
+
   testWidgets(
     'writer ownership is independent of the host status and supports older replies',
     (tester) async {
@@ -25,7 +59,7 @@ void main() {
           'title': 'Test',
           'run_status': 'not_loaded',
           'execution_host': 'desktop',
-          if (owner != null) 'writer_owner': owner,
+          'writer_owner': ?owner,
         });
         await tester.pumpWidget(
           MaterialApp(

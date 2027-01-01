@@ -210,6 +210,12 @@ func (e *Engine) listThreads(ctx context.Context, device string, grants *map[str
 		if owner != "" {
 			rows[i]["writer_owner"] = owner
 		}
+		if owner == "desktop" && targets[i].Thread.Status.Type == "notLoaded" {
+			turn, err := codex.LatestTurn(ctx, e.host.Call, targets[i].Thread.ID)
+			if err == nil {
+				applyDesktopTurn(rows[i], turn)
+			}
+		}
 	}
 	spaces := []map[string]string{}
 	for _, project := range e.projects {
@@ -279,6 +285,7 @@ func (e *Engine) read(ctx context.Context, device string, grants *map[string]Gra
 	}
 	rows := []map[string]any{}
 	var snapshots []codex.LiveEvent
+	var receiptHistory []codex.Entry
 	details := summary(thread, t.Send && g.Send)
 	if project, ok := e.project(t.Project); ok && !project.Native.Remote && e.desktopQueue != nil && t.Send && g.Send {
 		if host := codex.ExecutionHost(thread); host != "" {
@@ -313,6 +320,9 @@ func (e *Engine) read(ctx context.Context, device string, grants *map[string]Gra
 			if p.Newer != "" && newer.After == id {
 				done = true
 				break
+			}
+			if !e.observing && p.Older == "" && t.Send && g.Send {
+				receiptHistory = append(receiptHistory, entry)
 			}
 			if timeline && p.Older == "" && thread.Status.Type == "active" && len(snapshots) < 8 {
 				if event := entry.Item.PendingEvent(entry.TurnID, id, entry.StartedAt, entry.CompletedAt); event != nil {
@@ -361,8 +371,12 @@ func (e *Engine) read(ctx context.Context, device string, grants *map[string]Gra
 		response["newer_cursor"] = e.sign(newerScope, pageCursor{After: anchor})
 	}
 	if timeline && len(rows) != 0 {
-		e.fillTurnDurations(ctx, thread.ID, rows)
+		latest := e.fillTurnDurations(ctx, thread.ID, rows)
+		if p.Older == "" && details["execution_host"] == "desktop" && thread.Status.Type == "notLoaded" {
+			applyDesktopTurn(details, latest)
+		}
 	}
+	e.confirmHistoryReplies(device, t, receiptHistory)
 	slices.Reverse(rows)
 	response["items"] = rows
 	if timeline && p.Older == "" {

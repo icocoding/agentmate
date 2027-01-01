@@ -1,6 +1,7 @@
 package dsh
 
 import (
+	"encoding/json"
 	"errors"
 	"net/url"
 	"os"
@@ -102,20 +103,72 @@ func desktopACPProvider(profile map[string]any) map[string]any {
 	return config
 }
 
-func prepareModelPatch(home, temporary string, isolated bool) (string, error) {
+// ACP model options are opaque JSON pairs. Only routes already configured
+// by the desktop profile may override the connection's initial model.
+func imageRoutes(patches []ProfilePatch) map[string]string {
+	routes := map[string]string{}
+	for _, patch := range patches {
+		if patch.ID != "llm-pi-ai" {
+			continue
+		}
+		providers, _ := patch.Config["providers"].(map[string]any)
+		for provider, raw := range providers {
+			config, _ := raw.(map[string]any)
+			models, _ := config["models"].([]any)
+			for _, item := range models {
+				model, _ := item.(map[string]any)
+				id, _ := model["id"].(string)
+				input, exists := model["input"]
+				if !exists {
+					input = config["defaultInput"]
+				}
+				modalities, _ := input.([]any)
+				for _, modality := range modalities {
+					if id != "" && modality == "image" {
+						name, _ := model["name"].(string)
+						if name == "" {
+							name = id
+						}
+						key, _ := json.Marshal([2]string{provider, id})
+						routes[string(key)] = name
+					}
+				}
+			}
+		}
+	}
+	return routes
+}
+
+func modelRoute(value string) [2]string {
+	var pair []string
+	if json.Unmarshal([]byte(value), &pair) != nil || len(pair) != 2 {
+		return [2]string{}
+	}
+	return [2]string{pair[0], pair[1]}
+}
+
+func prepareModelPatch(home, temporary string, isolated bool, imageModel string) (string, map[string]string, error) {
 	patches, err := DesktopModelPatches(home)
 	if err != nil {
-		return "", err
+		return "", nil, err
+	}
+	routes := imageRoutes(patches)
+	if route := modelRoute(imageModel); routes[imageModel] != "" {
+		// DSH negotiates image support once, before session/new or resume.
+		// Apply the chosen route to this private ACP process only.
+		patches = append(patches, ProfilePatch{ID: "acp", Config: map[string]any{
+			"provider": route[0], "model": route[1],
+		}})
 	}
 	if isolated {
 		patches = append(patches, ProfilePatch{ID: "session-persistence-jsonl", Config: map[string]any{"root": filepath.Join(temporary, "sessions")}})
 	}
 	if len(patches) == 0 {
-		return "", nil
+		return "", routes, nil
 	}
 	const name = "model-patch.yml"
 	if err := (&localstate.Dir{Path: temporary}).Save(name, patches); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return filepath.Join(temporary, name), nil
+	return filepath.Join(temporary, name), routes, nil
 }

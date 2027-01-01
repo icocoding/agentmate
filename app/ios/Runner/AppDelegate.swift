@@ -70,7 +70,7 @@ import UserNotifications
           try PrivateState.write(value)
           result(nil)
         case "scanPairingQR":
-          PairingScanner.present(result)
+          PairingScanner.present(result, chinese: call.arguments as? Bool ?? true)
         case "pickAttachment":
           AttachmentPicker.present(photos: call.arguments as? Bool == true, result: result)
         case "renderAttachmentPdfPage":

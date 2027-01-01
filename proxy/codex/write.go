@@ -69,6 +69,11 @@ func Queue(ctx context.Context, call Call, thread, request string, input []map[s
 // Enqueue asks the current writer to execute the message without loading
 // a stored thread into the Proxy's App Server.
 func Enqueue(ctx context.Context, call Call, thread, request string, input []map[string]any) error {
+	_, err := enqueueSubmission(ctx, call, thread, request, input)
+	return err
+}
+
+func enqueueSubmission(ctx context.Context, call Call, thread, request string, input []map[string]any) (string, error) {
 	var response struct {
 		Submission struct {
 			ID       string `json:"id"`
@@ -79,13 +84,13 @@ func Enqueue(ctx context.Context, call Call, thread, request string, input []map
 		"threadId": thread, "clientUserMessageId": request, "input": input,
 	}, &response)
 	if Unsupported(err) {
-		return ErrQueueUnsupported
+		return "", ErrQueueUnsupported
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if response.Submission.ID == "" || response.Submission.ClientID != request {
-		return ErrUncertain
+		return "", ErrUncertain
 	}
-	return nil
+	return response.Submission.ID, nil
 }

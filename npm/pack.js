@@ -30,7 +30,8 @@ function buildTarget(platform, arch) {
   });
   fs.chmodSync(dest, 0o755);
   if (platform === 'darwin' && process.platform === 'darwin') {
-    spawnSync('codesign', ['--force', '--sign', '-', dest], { stdio: 'inherit' });
+    run('codesign', ['--force', '--sign', '-', dest]);
+    run('codesign', ['--verify', '--strict', dest]);
   }
   return dest;
 }
@@ -43,6 +44,13 @@ function pack() {
   for (const [platform, arch] of TARGETS) {
     const dest = buildTarget(platform, arch);
     process.stdout.write(`built ${path.relative(PACKAGE_ROOT, dest)}\n`);
+  }
+
+  const native = vendorBinaryPath(PACKAGE_ROOT);
+  const version = require('../package.json').version;
+  const result = spawnSync(native, ['--version'], { encoding: 'utf8' });
+  if (result.status !== 0 || result.stdout.trim() !== `agentmate-proxy ${version}`) {
+    throw new Error(`Expected a runnable native Proxy at version ${version}`);
   }
 
   const dist = path.join(PACKAGE_ROOT, 'dist');

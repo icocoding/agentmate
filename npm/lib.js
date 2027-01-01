@@ -7,7 +7,7 @@ const path = require('path');
 const PACKAGE_ROOT = path.resolve(__dirname, '..');
 
 function platformKey(platform = process.platform, arch = process.arch) {
-  return `${platform}-${arch}`;
+  return `${platform}-${arch === 'x64' ? 'amd64' : arch}`;
 }
 
 function binaryName(platform = process.platform) {

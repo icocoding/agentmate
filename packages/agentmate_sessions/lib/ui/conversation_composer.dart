@@ -135,6 +135,10 @@ class ConversationComposer extends StatelessWidget {
           child: editing
               ? Row(
                   children: [
+                    if (settings case ConversationSettingsRow(
+                      :final attachment,
+                    ))
+                      ?attachment,
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.only(left: 12),

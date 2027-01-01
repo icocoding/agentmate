@@ -6,10 +6,74 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestDesktopHandoffMatchesSymlinkedRollout(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Desktop handoff requires macOS")
+	}
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", home)
+	root := filepath.Join(home, "history")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root, filepath.Join(home, "sessions")); err != nil {
+		t.Fatal(err)
+	}
+	id := "00000000-0000-0000-0000-000000000001"
+	name := "rollout-" + id + ".jsonl"
+	original := Thread{ID: id, CWD: home, Path: filepath.Join(home, "sessions", name)}
+	current := original
+	current.Path = filepath.Join(root, name)
+	meta := []byte(`{"type":"session_meta","payload":{"id":"` + id + `"}}`)
+	if err := os.WriteFile(current.Path, meta, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !sameDesktopThread(original, current) {
+		t.Fatal("rejected the resolved path of the same rollout")
+	}
+	other := filepath.Join(root, "other")
+	if err := os.Mkdir(other, 0700); err != nil {
+		t.Fatal(err)
+	}
+	current.Path = filepath.Join(other, name)
+	if err := os.WriteFile(current.Path, meta, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if sameDesktopThread(original, current) {
+		t.Fatal("accepted a different file with the same name and ID")
+	}
+}
+
+func TestDesktopHandoffDoesNotStartAnotherSubmission(t *testing.T) {
+	for _, head := range []string{"earlier", "new"} {
+		t.Run(head, func(t *testing.T) {
+			var adds int
+			call := func(_ context.Context, method string, _ any, reply any) error {
+				switch method {
+				case "thread/queue/add":
+					adds++
+					return json.Unmarshal([]byte(`{"queuedSubmission":{"id":"new","clientUserMessageId":"own"}}`), reply)
+				case "thread/queue/list":
+					reply.(*QueuePage).Data = []QueueEntry{{ID: head, ClientID: "own"}}
+				case "thread/turns/list":
+					return json.Unmarshal([]byte(`{"data":[{"status":"inProgress"}]}`), reply)
+				default:
+					t.Fatalf("unexpected RPC %s", method)
+				}
+				return nil
+			}
+			if err := sendToDesktopWriter(context.Background(), call, Thread{ID: "test"}, WriterHost{}, "own", nil); err != nil || adds != 1 {
+				t.Fatalf("adds=%d, error=%v", adds, err)
+			}
+		})
+	}
+}
 
 func TestDesktopHandoffWaitsForUnloading(t *testing.T) {
 	var handoffs DesktopHandoffs

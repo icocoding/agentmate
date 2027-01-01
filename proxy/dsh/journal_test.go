@@ -58,6 +58,28 @@ func TestReadSessionModelSettings(t *testing.T) {
 	}
 }
 
+func TestReadSessionLastTurnFailure(t *testing.T) {
+	project, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(project, "session.jsonl")
+	log := `{"type":"session","id":"session-test","cwd":` + quotedJSON(t, project) + "}\n"
+	log += `{"type":"turn/start","data":{"turn":1}}` + "\n"
+	log += `{"type":"turn/end","data":{"turn":1,"reason":{"kind":"error"}}}` + "\n"
+	for _, failed := range []bool{true, false} {
+		if err := os.WriteFile(path, []byte(log), 0600); err != nil {
+			t.Fatal(err)
+		}
+		row, err := readSession(path, project, func(id string) bool { return id == "session-test" }, false)
+		if err != nil || row.LastTurnFailed != failed {
+			t.Fatalf("last turn failed = %v, want %v, err = %v", row.LastTurnFailed, failed, err)
+		}
+		log += `{"type":"turn/start","data":{"turn":2}}` + "\n"
+		log += `{"type":"turn/end","data":{"turn":2,"reason":{"kind":"completed"}}}` + "\n"
+	}
+}
+
 func TestReadSessionPendingDesktopApproval(t *testing.T) {
 	dir := t.TempDir()
 	project, err := filepath.EvalSymlinks(dir)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"runtime"
+	"strings"
 
 	"github.com/icocoding/agentmate/proxy/codex"
 )
@@ -117,6 +118,11 @@ func (e *Engine) submit(ctx context.Context, device string, permissions *map[str
 		var thread string
 		settings := map[string]any{}
 		permission.Apply(settings)
+		if desktop {
+			// A fresh Desktop thread must release its writer as soon as the
+			// Proxy unsubscribes, even on hosts with a long idle grace period.
+			settings["config"] = map[string]any{"thread_unload_delay_secs": 0}
+		}
 		if nativeID := project.Native.StartProjectID(); nativeID != "" {
 			settings["projectId"] = nativeID
 		}
@@ -254,6 +260,54 @@ func (e *Engine) recover(ctx context.Context, key string, row record, permission
 	return success(row.Receipt)
 }
 
+func isFinalReply(item codex.Item) bool {
+	return item.Type == "agentMessage" && item.Text != "" &&
+		(item.Phase == "" || item.Phase == "final_answer")
+}
+
+// A phone can stop polling requests.status once the message is queued.
+// Reconcile only the requesting device's own submissions using the history
+// already read for this thread. Entries arrive newest first.
+func (e *Engine) confirmHistoryReplies(device string, thread ThreadGrant, entries []codex.Entry) {
+	if len(entries) == 0 {
+		return
+	}
+	replies := map[string]bool{}
+	answered := map[string]string{}
+	for _, entry := range entries {
+		if entry.TurnID == "" {
+			continue
+		}
+		if isFinalReply(entry.Item) {
+			replies[entry.TurnID] = true
+		}
+		if entry.Item.Type == "userMessage" && replies[entry.TurnID] {
+			if id := entry.Item.UserRequestID(); id != "" {
+				answered[id] = entry.TurnID
+			}
+		}
+	}
+	if len(answered) == 0 {
+		return
+	}
+	for key, row := range e.records {
+		if !strings.HasPrefix(key, device+"/") || row.Project != thread.Project ||
+			row.Receipt.ThreadID != thread.ID || row.DesktopSteerTurn != "" ||
+			(row.Receipt.State != "queued" && row.Receipt.State != "submitted") {
+			continue
+		}
+		turn := answered[row.NativeRequest]
+		if turn == "" || (row.Turn != "" && row.Turn != turn) {
+			continue
+		}
+		row.Receipt.State = "has_reply"
+		row.Receipt.Error = nil
+		if e.persist(key, row) != nil {
+			return
+		}
+	}
+}
+
 func (e *Engine) observe(ctx context.Context, row record) string {
 	thread := row.Receipt.ThreadID
 	cursor := ""
@@ -264,8 +318,7 @@ func (e *Engine) observe(ctx context.Context, row record) string {
 			break
 		}
 		for _, entry := range page.Data {
-			if entry.Item.Type == "agentMessage" && entry.Item.Text != "" &&
-				(entry.Item.Phase == "" || entry.Item.Phase == "final_answer") {
+			if isFinalReply(entry.Item) {
 				if row.Turn != "" && entry.TurnID == row.Turn {
 					return "has_reply"
 				}

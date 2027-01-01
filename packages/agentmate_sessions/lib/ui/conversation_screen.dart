@@ -8,6 +8,7 @@ import 'chat_image.dart';
 import 'chat_style.dart';
 import 'context_window.dart';
 import 'codex_interactions.dart';
+import 'conversation_attachments.dart';
 import 'conversation_composer.dart';
 import 'conversation_state.dart';
 import 'conversation_view.dart';
@@ -495,8 +496,21 @@ class ConversationView<T extends ConversationTraceRecord>
         ] else
           Padding(
             padding: const EdgeInsets.all(12),
-            child: Text(
-              context.agmaText('此会话为只读', 'This conversation is read only'),
+            child: Row(
+              children: [
+                ConversationAttachmentMenu(
+                  onSelected: null,
+                  limit: AttachmentLimit.readOnly,
+                ),
+                Expanded(
+                  child: Text(
+                    context.agmaText(
+                      '此会话为只读',
+                      'This conversation is read only',
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
       ],

@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,6 +41,36 @@ func (option Option) Offers(value string) bool {
 	return false
 }
 
+func (option Option) Choices() []Choice {
+	var choices []Choice
+	for _, group := range option.Options {
+		if len(group.Options) == 0 {
+			choices = append(choices, group)
+		} else {
+			choices = append(choices, group.Options...)
+		}
+	}
+	return choices
+}
+
+// Older journals sometimes store only the model name. Do not guess a
+// provider when more than one route has the same model ID.
+func (option Option) ResolveModel(model string) string {
+	if model == "" || option.Offers(model) {
+		return model
+	}
+	var match string
+	for _, choice := range option.Choices() {
+		if modelRoute(choice.Value)[1] == model {
+			if match != "" {
+				return ""
+			}
+			match = choice.Value
+		}
+	}
+	return match
+}
+
 type Options []Option
 
 func (options Options) Model() Option      { return options.find("model", "model") }
@@ -55,6 +87,11 @@ func (options Options) find(category, id string) Option {
 }
 
 type acpReply struct {
+	Capabilities struct {
+		Prompt struct {
+			Image bool `json:"image"`
+		} `json:"promptCapabilities"`
+	} `json:"agentCapabilities"`
 	Version   int     `json:"protocolVersion"`
 	SessionID string  `json:"sessionId"`
 	Stop      string  `json:"stopReason"`
@@ -81,27 +118,34 @@ type frame struct {
 }
 
 var ErrRejected = errors.New("DSH explicitly rejected an ACP request")
+var ErrImageUnsupported = errors.New("DSH does not accept images on this connection")
 
 type ACP struct {
-	cmd       *exec.Cmd
-	in        io.WriteCloser
-	send      *json.Encoder
-	frames    chan frame
-	cancel    context.CancelFunc
-	done      <-chan struct{}
-	closeOnce sync.Once
-	temporary string
-	seq       int
-	ID        string
-	Options   Options
+	cmd          *exec.Cmd
+	in           io.WriteCloser
+	send         *json.Encoder
+	frames       chan frame
+	cancel       context.CancelFunc
+	done         <-chan struct{}
+	closeOnce    sync.Once
+	temporary    string
+	seq          int
+	ID           string
+	Options      Options
+	imageEnabled bool
+	imageRoutes  map[string]string
 }
 
 func (c Config) Open(ctx, lifetime context.Context, state, project, nativeID string) (*ACP, error) {
-	return c.open(ctx, lifetime, state, project, nativeID, false)
+	return c.open(ctx, lifetime, state, project, nativeID, false, "")
+}
+
+func (c Config) OpenImageSession(ctx, lifetime context.Context, state, project, nativeID, model string) (*ACP, error) {
+	return c.open(ctx, lifetime, state, project, nativeID, false, model)
 }
 
 func (c Config) Probe(ctx context.Context, state, project string) (Options, error) {
-	client, err := c.open(ctx, ctx, state, project, "", true)
+	client, err := c.open(ctx, ctx, state, project, "", true, "")
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +153,32 @@ func (c Config) Probe(ctx context.Context, state, project string) (Options, erro
 	return client.Options, nil
 }
 
-func (c Config) open(ctx, lifetime context.Context, state, project, nativeID string, isolated bool) (*ACP, error) {
+// Some ACP profiles expose only the initial route in their model options.
+// A configured image route can negotiate support on a separate connection.
+func (c Config) ImageModels(ctx context.Context, state, project string) (Option, []string, error) {
+	client, err := c.open(ctx, ctx, state, project, "", true, "")
+	if err != nil {
+		return Option{}, nil, err
+	}
+	defer client.Close()
+	models := client.Options.Model()
+	if client.imageEnabled && models.Current != "" {
+		client.imageRoutes[models.Current] = models.Current
+	}
+	images := make([]string, 0, len(client.imageRoutes))
+	for id := range client.imageRoutes {
+		images = append(images, id)
+	}
+	sort.Strings(images)
+	for _, id := range images {
+		if !models.Offers(id) {
+			models.Options = append(models.Options, Choice{Value: id, Name: client.imageRoutes[id]})
+		}
+	}
+	return models, images, nil
+}
+
+func (c Config) open(ctx, lifetime context.Context, state, project, nativeID string, isolated bool, imageModel string) (*ACP, error) {
 	if _, err := c.Workspace(project); err != nil {
 		return nil, err
 	}
@@ -117,6 +186,12 @@ func (c Config) open(ctx, lifetime context.Context, state, project, nativeID str
 		return nil, ErrMembership
 	}
 	app, err := Discover(ctx, c.App)
+	if err != nil {
+		return nil, err
+	}
+	// ACP runs inside its temporary directory, so the profile and patch
+	// paths must still resolve there when --state-dir was relative.
+	state, err = filepath.Abs(state)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +212,7 @@ func (c Config) open(ctx, lifetime context.Context, state, project, nativeID str
 		home = Home()
 	}
 	args := []string{"--profile", "acp"}
-	path, err := prepareModelPatch(home, temporary, isolated)
+	path, routes, err := prepareModelPatch(home, temporary, isolated, imageModel)
 	if err != nil {
 		return nil, err
 	}
@@ -174,6 +249,7 @@ func (c Config) open(ctx, lifetime context.Context, state, project, nativeID str
 	if err != nil || reply.Version != 1 {
 		return nil, ErrUnavailable
 	}
+	client.imageEnabled = reply.Capabilities.Prompt.Image
 	method := "session/new"
 	params := map[string]any{"cwd": project, "mcpServers": []any{}}
 	if nativeID != "" {
@@ -192,6 +268,7 @@ func (c Config) open(ctx, lifetime context.Context, state, project, nativeID str
 		return nil, ErrUnavailable
 	}
 	client.Options = reply.Options
+	client.imageRoutes = routes
 	started = true
 	return client, nil
 }
@@ -386,8 +463,23 @@ func (a *ACP) Select(ctx context.Context, option Option, value string) error {
 	return errors.New("DSH did not confirm the selected setting")
 }
 
-func (a *ACP) StartPrompt(text string) (int, error) {
-	return a.start("session/prompt", map[string]any{"sessionId": a.ID, "prompt": []map[string]string{{"type": "text", "text": text}}})
+type Image struct {
+	MediaType string
+	Data      []byte
+}
+
+func (a *ACP) StartPrompt(text string, images ...Image) (int, error) {
+	blocks := make([]map[string]any, 0, len(images)+1)
+	if text != "" {
+		blocks = append(blocks, map[string]any{"type": "text", "text": text})
+	}
+	if len(images) > 0 && (!a.imageEnabled || a.Options.Model().Current == "") {
+		return 0, ErrImageUnsupported
+	}
+	for _, image := range images {
+		blocks = append(blocks, map[string]any{"type": "image", "mimeType": image.MediaType, "data": image.Data})
+	}
+	return a.start("session/prompt", map[string]any{"sessionId": a.ID, "prompt": blocks})
 }
 
 func (a *ACP) WaitPrompt(ctx context.Context, id int, controls *PromptControls) (string, error) {

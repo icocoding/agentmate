@@ -11,6 +11,33 @@ import (
 	"github.com/icocoding/agentmate/proxy/codex"
 )
 
+func (e *Engine) dshImagePreview(ctx context.Context, project Project, p params) Result {
+	if p.ImageIndex == nil || *p.ImageIndex < 0 || *p.ImageIndex >= 4 {
+		return Reject("BAD_REQUEST", "请指定消息中的一张图片")
+	}
+	row, err := e.nativeDSH(ctx, project, dshNative(project.ID, p.Thread))
+	if err != nil {
+		return dshError(err)
+	}
+	unavailable := Reject("IMAGE_UNAVAILABLE", "这张图片暂时无法预览")
+	for _, message := range row.Messages {
+		if dshMessageID(message) != p.Message || *p.ImageIndex >= len(message.Images) {
+			continue
+		}
+		// The phone supplies only a message and an index. Resolve the hash
+		// from the authorized journal, never from a caller-supplied path.
+		hash := message.Images[*p.ImageIndex]
+		data := ReadFileExport(e.dsh.DataHome(), "attachments/v1/objects/"+hash[:2]+"/"+hash, codex.ImageSourceLimit)
+		if Fingerprint(data) != hash {
+			return unavailable
+		}
+		if preview := codex.ImagePreview(data); preview != nil {
+			return success(map[string]string{"data": base64.StdEncoding.EncodeToString(preview)})
+		}
+	}
+	return unavailable
+}
+
 func nativeImages(item codex.Item, attachments []map[string]string) []string {
 	return slices.DeleteFunc(item.ImageSources(), func(source string) bool {
 		return slices.ContainsFunc(attachments, func(attachment map[string]string) bool {

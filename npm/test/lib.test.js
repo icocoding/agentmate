@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const test = require('node:test');
-const { isPrivateIPv4, lanIPv4, releaseURL } = require('../lib');
+const { isPrivateIPv4, lanIPv4, releaseURL, vendorBinaryPath } = require('../lib');
 const { parseStartArgs, ensureRuntime } = require('../start');
 
 test('private IPv4 detection skips Tailscale and public addresses', () => {
@@ -23,6 +23,15 @@ test('lanIPv4 prefers a private interface address', () => {
     en0: [{ address: '10.112.0.2', family: 'IPv4', internal: false }],
   });
   assert.equal(address, '10.112.0.2');
+});
+
+test('Node x64 resolves the packaged amd64 executable on both platforms', () => {
+  for (const platform of ['darwin', 'linux']) {
+    assert.equal(
+      vendorBinaryPath('root', platform, 'x64'),
+      path.join('root', 'npm', 'vendor', `${platform}-amd64`, 'agentmate-proxy'),
+    );
+  }
 });
 
 test('release URL uses the GitHub tag and platform asset name', () => {

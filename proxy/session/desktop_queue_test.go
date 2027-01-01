@@ -11,10 +11,54 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/gorilla/websocket"
 	"github.com/icocoding/agentmate/proxy/codex"
 	"github.com/icocoding/agentmate/proxy/localstate"
-	"github.com/gorilla/websocket"
 )
+
+func TestDesktopHistoryConfirmsOnlyMatchingReceipt(t *testing.T) {
+	state, err := localstate.Open(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	engine, err := Open(state, Config{}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	thread := ThreadGrant{Project: "project", ID: "thread"}
+	row := record{Project: thread.Project, NativeRequest: "own", Receipt: Receipt{ThreadID: thread.ID, State: "queued"}}
+	for _, key := range []string{"phone/one", "other/one"} {
+		if err := engine.persist(key, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	history := []codex.Entry{
+		{TurnID: "other", Item: codex.Item{Type: "agentMessage", Text: "different turn"}},
+		{TurnID: "turn", Item: codex.Item{Type: "agentMessage", Text: "progress", Phase: "commentary"}},
+		{TurnID: "turn", Item: codex.Item{Type: "userMessage", ClientID: "own"}},
+	}
+	engine.confirmHistoryReplies("phone", thread, history)
+	if engine.records["phone/one"].Receipt.State != "queued" {
+		t.Fatal("progress or another turn confirmed the submission")
+	}
+	history[1].Item.Phase = "final_answer"
+	engine.confirmHistoryReplies("phone", thread, history)
+	if engine.records["phone/one"].Receipt.State != "has_reply" || engine.records["other/one"].Receipt.State != "queued" {
+		t.Fatal("receipt did not match the requesting device")
+	}
+}
+
+func TestDesktopTurnRequiresNativeEvidence(t *testing.T) {
+	for status, want := range map[string]string{"completed": "idle", "inProgress": "running", "interrupted": "interrupted", "failed": "failed", "": "not_loaded"} {
+		details := map[string]any{"run_status": "not_loaded", "writer_owner": "desktop"}
+		applyDesktopTurn(details, codex.TurnState{ID: "turn", Status: status})
+		if details["run_status"] != want || details["writer_owner"] != "desktop" {
+			t.Fatalf("unexpected status for %q: %v", status, details)
+		}
+	}
+}
 
 func TestDesktopQueueUsesOriginalTurnAndDoesNotRepeatAfterRestart(t *testing.T) {
 	for _, tc := range []struct {

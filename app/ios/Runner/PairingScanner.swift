@@ -7,16 +7,17 @@ final class PairingScanner: UIViewController, AVCaptureMetadataOutputObjectsDele
   private let captureQueue = DispatchQueue(label: "link.agentmate.pairing-camera")
   private lazy var preview = AVCaptureVideoPreviewLayer(session: capture)
   private var completion: FlutterResult?
+  private var chinese = true
 
-  static func present(_ result: @escaping FlutterResult) {
+  static func present(_ result: @escaping FlutterResult, chinese: Bool) {
     DispatchQueue.main.async {
       switch AVCaptureDevice.authorizationStatus(for: .video) {
       case .authorized:
-        show(result)
+        show(result, chinese: chinese)
       case .notDetermined:
         AVCaptureDevice.requestAccess(for: .video) { allowed in
           DispatchQueue.main.async {
-            if allowed { show(result) } else { result(failure) }
+            if allowed { show(result, chinese: chinese) } else { result(failure) }
           }
         }
       default:
@@ -29,7 +30,7 @@ final class PairingScanner: UIViewController, AVCaptureMetadataOutputObjectsDele
     FlutterError(code: "QR_SCAN_FAILED", message: nil, details: nil)
   }
 
-  private static func show(_ result: @escaping FlutterResult) {
+  private static func show(_ result: @escaping FlutterResult, chinese: Bool) {
     let root = UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
       .first { $0.activationState == .foregroundActive }?
@@ -39,6 +40,7 @@ final class PairingScanner: UIViewController, AVCaptureMetadataOutputObjectsDele
       return
     }
     let scanner = PairingScanner()
+    scanner.chinese = chinese
     scanner.completion = result
     scanner.modalPresentationStyle = .fullScreen
     root.present(scanner, animated: true)
@@ -50,18 +52,31 @@ final class PairingScanner: UIViewController, AVCaptureMetadataOutputObjectsDele
     preview.videoGravity = .resizeAspectFill
     view.layer.addSublayer(preview)
 
-    let cancel = UIButton(configuration: .filled())
-    cancel.setTitle("取消", for: .normal)
+    let overlay = UIColor(red: 0.067, green: 0.098, blue: 0.137, alpha: 0.78)
+    var config = UIButton.Configuration.filled()
+    config.title = chinese ? "取消" : "Cancel"
+    config.image = UIImage(systemName: "xmark")
+    config.imagePadding = 7
+    config.baseBackgroundColor = overlay
+    config.baseForegroundColor = .white
+    config.cornerStyle = .capsule
+    config.contentInsets = NSDirectionalEdgeInsets(top: 11, leading: 16, bottom: 11, trailing: 16)
+    let cancel = UIButton(configuration: config)
     cancel.addTarget(self, action: #selector(cancelScan), for: .touchUpInside)
     let instructions = UILabel()
-    instructions.text = "扫描 Agma 二维码"
+    instructions.text = chinese ? "扫描 Agma 二维码" : "Scan Agma QR code"
     instructions.textColor = .white
-    instructions.backgroundColor = UIColor.black.withAlphaComponent(0.65)
     instructions.textAlignment = .center
     instructions.numberOfLines = 0
     instructions.font = .preferredFont(forTextStyle: .headline)
     instructions.adjustsFontForContentSizeCategory = true
-    for element in [cancel, instructions] {
+    let banner = UIView()
+    banner.backgroundColor = overlay
+    banner.layer.cornerRadius = 22
+    banner.layer.cornerCurve = .continuous
+    banner.addSubview(instructions)
+    instructions.translatesAutoresizingMaskIntoConstraints = false
+    for element in [cancel, banner] {
       element.translatesAutoresizingMaskIntoConstraints = false
       view.addSubview(element)
     }
@@ -69,10 +84,15 @@ final class PairingScanner: UIViewController, AVCaptureMetadataOutputObjectsDele
     NSLayoutConstraint.activate([
       cancel.topAnchor.constraint(equalTo: safe.topAnchor, constant: 16),
       cancel.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 20),
-      cancel.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-      instructions.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 20),
-      instructions.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -20),
-      instructions.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -24),
+      cancel.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
+      banner.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+      banner.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 20),
+      banner.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -20),
+      banner.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -24),
+      instructions.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 20),
+      instructions.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -20),
+      instructions.topAnchor.constraint(equalTo: banner.topAnchor, constant: 12),
+      instructions.bottomAnchor.constraint(equalTo: banner.bottomAnchor, constant: -12),
     ])
   }
 

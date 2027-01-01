@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'language.dart';
+import 'workspace.dart';
 
 class ThreadStatus extends StatelessWidget {
   const ThreadStatus(
@@ -27,10 +28,16 @@ class ThreadStatus extends StatelessWidget {
     final attention = theme.brightness == Brightness.dark
         ? Colors.orange.shade300
         : Colors.orange.shade900;
+    final compact =
+        AgmaWorkspace.of(context)?.widget.compactThreadStatus == true;
     final owner = switch (stale ? 'unknown' : writerOwner) {
-      'desktop' when singleLine => 'Desktop',
-      'proxy' when singleLine => 'Proxy',
-      'other' when singleLine => context.agmaText('其他进程', 'Other process'),
+      'desktop' when singleLine || compact => 'Desktop',
+      'proxy' when singleLine || compact => 'Proxy',
+      'other' when singleLine || compact => context.agmaText(
+        '其他进程',
+        'Other process',
+      ),
+      _ when compact => null,
       'desktop' => context.agmaText('持有方 · Desktop', 'Holder · Desktop'),
       'proxy' => context.agmaText('持有方 · Proxy', 'Holder · Proxy'),
       'other' => context.agmaText('持有方 · 其他进程', 'Holder · Other process'),
@@ -44,6 +51,10 @@ class ThreadStatus extends StatelessWidget {
       'idle' => (context.agmaText('空闲', 'Idle'), colors.onSurfaceVariant),
       'desktop' => (
         context.agmaText('DSH Desktop 使用中', 'Open in DSH Desktop'),
+        colors.onSurfaceVariant,
+      ),
+      'not_loaded' when compact => (
+        context.agmaText('未载入', 'Not loaded'),
         colors.onSurfaceVariant,
       ),
       'not_loaded' => (
@@ -66,6 +77,10 @@ class ThreadStatus extends StatelessWidget {
       ),
       'stale' => (
         context.agmaText('状态待刷新', 'Status needs refresh'),
+        colors.onSurfaceVariant,
+      ),
+      _ when compact => (
+        context.agmaText('状态未知', 'Unknown'),
         colors.onSurfaceVariant,
       ),
       _ => (
@@ -174,15 +189,20 @@ class ThreadStatus extends StatelessWidget {
     Widget explainStatus(Widget child) {
       if (stale || status != 'not_loaded') return child;
       return Tooltip(
-        message: context.agmaText(
-          '当前宿主未载入此会话，无法确认运行状态。',
-          'The current host has not loaded this conversation. Its running status is unknown.',
-        ),
+        message: compact
+            ? context.agmaText(
+                '当前服务尚未载入此会话，仍可查看历史消息。',
+                'This service has not loaded the conversation. You can still read its history.',
+              )
+            : context.agmaText(
+                '当前宿主未载入此会话，无法确认运行状态。',
+                'The current host has not loaded this conversation. Its running status is unknown.',
+              ),
         child: child,
       );
     }
 
-    if (writerOwner == null) return explainStatus(state);
+    if (writerOwner == null || owner == null) return explainStatus(state);
     final holder = Text(
       owner,
       maxLines: 1,

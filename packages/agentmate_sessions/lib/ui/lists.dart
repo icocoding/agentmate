@@ -85,6 +85,7 @@ class ProjectTitle extends StatelessWidget {
     super.key,
     required this.loading,
     required this.errorCode,
+    this.isOfflineDemo = false,
   });
 
   final String title;
@@ -99,10 +100,12 @@ class ProjectTitle extends StatelessWidget {
 
   final bool loading;
   final String? errorCode;
+  final bool isOfflineDemo;
 
   @override
   Widget build(BuildContext context) {
     final status = switch (errorCode) {
+      null when isOfflineDemo => context.agmaText('本地演示', 'Offline demo'),
       null =>
         loading
             ? context.agmaText('连接中…', 'Connecting…')
@@ -116,7 +119,7 @@ class ProjectTitle extends StatelessWidget {
       _ => context.agmaText('连接异常', 'Connection error'),
     };
     final theme = Theme.of(context);
-    final online = !loading && errorCode == null;
+    final online = !isOfflineDemo && !loading && errorCode == null;
     final titleText = Text(
       title,
       maxLines: 1,

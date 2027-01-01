@@ -127,5 +127,7 @@ func writeConsole(w http.ResponseWriter, status int) {
 
 func WriteLogo(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(brand.CommunityLogo)
 }

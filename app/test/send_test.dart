@@ -13,11 +13,15 @@ import 'package:agentmate_sessions/ui/permission_picker.dart'
     show PermissionShield;
 
 class TestDevice implements DevicePlatform {
+  final picked = <bool>[];
   @override
   Future<void> openMessageLink(Uri url) async {}
 
   @override
-  Future<DraftAttachment?> pickAttachment({required bool photo}) async => null;
+  Future<DraftAttachment?> pickAttachment({required bool photo}) async {
+    picked.add(photo);
+    return null;
+  }
 
   @override
   Future<String?> readState() async => null;
@@ -44,6 +48,7 @@ class SendTransport extends LanTransport {
   bool delayHistory = false;
   bool failHistory = false;
   String? sessionAccess;
+  List<String>? imageModels;
   final steered = <Json>[];
   final queueActions = <Json>[];
   final sent = <Json>[];
@@ -193,6 +198,9 @@ class SendTransport extends LanTransport {
     if (method == 'turns.stop') {
       activeTurn = null;
       return {'turn_id': parameters['turn_id'], 'status': 'stopRequested'};
+    }
+    if (method == 'models.list' && imageModels != null) {
+      return {'current': 'gpt-6-luna', 'image_models': imageModels};
     }
     if (method == 'reasoning.list') {
       return {
@@ -866,6 +874,40 @@ void main() {
     },
   );
 
+  testWidgets('DSH attachment tap follows the current model capability', (
+    tester,
+  ) async {
+    final device = TestDevice();
+    final transport = SendTransport()..imageModels = ['vision'];
+    const project = SessionProject(
+      'harness-workspace',
+      'DSH',
+      true,
+      host: 'dsh',
+    );
+    const thread = SessionThread('native-thread', 'Send conversation', true);
+    final store = LocalState(device);
+    await tester.pumpWidget(
+      MaterialApp(home: Conversation(store, transport, project, thread)),
+    );
+    await tester.pumpAndSettle();
+    const hint = '当前模型不支持图片，请切换到支持图片的模型。';
+    await tester.tap(find.byTooltip(hint));
+    await tester.pumpAndSettle();
+    expect(find.text(hint), findsOneWidget);
+    expect(device.picked, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    transport.imageModels = ['gpt-6-luna'];
+    await tester.pumpWidget(
+      MaterialApp(home: Conversation(store, transport, project, thread)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('添加图片'));
+    await tester.pumpAndSettle();
+    expect(device.picked, [true]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('DSH composer keeps reasoning effort beside the model name', (
     tester,
   ) async {
@@ -885,7 +927,17 @@ void main() {
       thread: const SessionThread('native-thread', 'Send conversation', true),
     );
 
+    final attachment = find.ancestor(
+      of: find.byTooltip('当前 DSH 会话仅支持文字消息。'),
+      matching: find.byType(IconButton),
+    );
+    final button = tester.widget<IconButton>(attachment);
+    expect(button.color, Theme.of(tester.element(attachment)).disabledColor);
+    await tester.tap(attachment);
+    await tester.pumpAndSettle();
+    expect(find.text('当前 DSH 会话仅支持文字消息。'), findsOneWidget);
     final model = tester.getRect(find.byTooltip('选择模型和推理强度'));
+    expect(tester.getRect(attachment).right, lessThanOrEqualTo(model.left));
     final reasoning = tester.getRect(find.text('高'));
     expect(model.contains(reasoning.center), isTrue);
     expect(

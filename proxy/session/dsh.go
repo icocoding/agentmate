@@ -60,6 +60,8 @@ func (e *Engine) dispatchDSH(ctx context.Context, device string, grants *map[str
 		return e.listDSH(ctx, device, project, grant, p)
 	case "threads.read", "threads.read_progress", "threads.read_timeline":
 		return e.readDSH(ctx, device, project, grant, p, op.Method != "threads.read")
+	case "images.preview":
+		return e.dshImagePreview(ctx, project, p)
 	case "messages.read":
 		row, err := e.nativeDSH(ctx, project, dshNative(project.ID, p.Thread))
 		if err != nil {
@@ -86,6 +88,27 @@ func (e *Engine) dispatchDSH(ctx context.Context, device string, grants *map[str
 			return dshError(err)
 		}
 		return e.scopedFiles(device, project, p.Thread, op.Method, p)
+	case "attachments.put":
+		if p.Thread == "" {
+			if !grant.Create {
+				return forbidden()
+			}
+			if _, err := e.dsh.Registration(); err != nil {
+				return dshError(err)
+			}
+		} else {
+			if !grant.Send {
+				return forbidden()
+			}
+			session, err := e.nativeDSH(ctx, project, dshNative(project.ID, p.Thread))
+			if err != nil {
+				return dshError(err)
+			}
+			if session.Busy {
+				return dshError(dsh.ErrBusy)
+			}
+		}
+		return e.storeUpload(device, p)
 	case "threads.create", "messages.send", "messages.steer":
 		if (op.Method == "threads.create" && !grant.Create) || (op.Method != "threads.create" && !grant.Send) {
 			return forbidden()
@@ -93,8 +116,9 @@ func (e *Engine) dispatchDSH(ctx context.Context, device string, grants *map[str
 		if op.Method == "messages.steer" && (p.Turn == "" || p.Model != "" || p.Effort != "" || p.Permission != "" || p.PermissionConfirmed) {
 			return Reject("BAD_REQUEST", "引导时须指定当前轮次并沿用会话设置")
 		}
-		if !requestID.MatchString(op.ID) || strings.TrimSpace(p.Text) == "" || len(p.Attachments) != 0 {
-			return Reject("BAD_REQUEST", "DSH 暂仅支持发送文字")
+		if !requestID.MatchString(op.ID) || (strings.TrimSpace(p.Text) == "" && len(p.Attachments) == 0) ||
+			(op.Method == "messages.steer" && len(p.Attachments) != 0) {
+			return Reject("BAD_REQUEST", "DSH 消息或附件无效")
 		}
 		job, cancel := context.WithTimeout(context.WithoutCancel(ctx), 16*time.Second)
 		defer cancel()
@@ -140,6 +164,8 @@ func dshSummary(project Project, row dsh.Session, send bool, execution dshExecut
 		// DSH Desktop holds the session lock while the conversation is open
 		// there; without an open turn nothing is running.
 		status = "desktop"
+	case row.LastTurnFailed:
+		status = "failed"
 	}
 	if send && approvals > 0 {
 		status = "approval"
@@ -247,6 +273,9 @@ func (e *Engine) readDSH(ctx context.Context, device string, project Project, gr
 	for _, m := range row.Messages[first:last] {
 		content := clip(m.Text, 2500)
 		item := map[string]any{"id": dshMessageID(m), "turn_id": m.Turn, "role": m.Role, "text": content, "truncated": content != m.Text}
+		if len(m.Images) != 0 {
+			item["image_count"] = len(m.Images)
+		}
 		if m.Activity != nil {
 			item["activity"] = m.Activity
 		}
@@ -282,15 +311,9 @@ func dshMessageID(m dsh.Message) string {
 
 func optionRows(option dsh.Option) []map[string]string {
 	rows := []map[string]string{}
-	for _, group := range option.Options {
-		items := group.Options
-		if len(items) == 0 {
-			items = []dsh.Choice{group}
-		}
-		for _, choice := range items {
-			if choice.Value != "" && len(rows) < 200 {
-				rows = append(rows, map[string]string{"id": choice.Value, "name": choice.Name})
-			}
+	for _, choice := range option.Choices() {
+		if choice.Value != "" && len(rows) < 200 {
+			rows = append(rows, map[string]string{"id": choice.Value, "name": choice.Name})
 		}
 	}
 	return rows
@@ -319,13 +342,25 @@ func (e *Engine) settingsDSH(ctx context.Context, project Project, grant Grant, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
+	if method == "models.list" {
+		models, images, err := e.dsh.ImageModels(ctx, e.state.Path, project.Path)
+		if err != nil {
+			return dshError(err)
+		}
+		current := models.ResolveModel(row.Model)
+		if p.Thread == "" {
+			current = models.Current
+		}
+		if row.Busy || (p.Thread != "" && !grant.Send) || (p.Thread == "" && !grant.Create) {
+			images = nil
+		}
+		return success(map[string]any{"current": current, "models": optionRows(models), "image_models": images})
+	}
 	options, err := e.dsh.Probe(ctx, e.state.Path, project.Path)
 	if err != nil {
 		return dshError(err)
 	}
 	switch method {
-	case "models.list":
-		return success(map[string]any{"current": row.Model, "models": optionRows(options.Model())})
 	case "reasoning.list":
 		if p.Model != "" && p.Model != options.Model().Current {
 			return success(map[string]any{"options": []any{}})
@@ -353,6 +388,14 @@ func (e *Engine) submitDSH(ctx context.Context, device string, grants *map[strin
 		NativeRequest: Fingerprint([]byte("agma-lan-v2/dsh/" + key))[:32],
 		Receipt:       Receipt{RequestID: op.ID, State: "uncertain", ThreadID: p.Thread}}
 	native := dshNative(project.ID, p.Thread)
+	var images []dsh.Image
+	if len(p.Attachments) != 0 {
+		var failure *Failure
+		images, failure = e.dshImages(device, p)
+		if failure != nil {
+			return Result{Error: failure}
+		}
+	}
 	if op.Method != "threads.create" {
 		if execution, _, _ := e.dshExecution(project, p.Thread); execution.Turn != "" {
 			if p.Turn != "" {
@@ -365,6 +408,9 @@ func (e *Engine) submitDSH(ctx context.Context, device string, grants *map[strin
 			return dshError(err)
 		}
 		if session.Busy {
+			if len(images) != 0 {
+				return dshError(dsh.ErrBusy)
+			}
 			return e.sendDSHDesktop(ctx, key, row, session, p)
 		}
 		if p.Turn != "" {
@@ -386,7 +432,13 @@ func (e *Engine) submitDSH(ctx context.Context, device string, grants *map[strin
 		}
 		return success(row.Receipt)
 	}
-	client, err := e.dsh.Open(ctx, e.dshLife, e.state.Path, project.Path, native)
+	var client *dsh.ACP
+	var err error
+	if len(images) != 0 {
+		client, err = e.dsh.OpenImageSession(ctx, e.dshLife, e.state.Path, project.Path, native, p.Model)
+	} else {
+		client, err = e.dsh.Open(ctx, e.dshLife, e.state.Path, project.Path, native)
+	}
 	if err != nil {
 		return fail(dshError(err).Error)
 	}
@@ -427,7 +479,10 @@ func (e *Engine) submitDSH(ctx context.Context, device string, grants *map[strin
 	if ctx.Err() != nil {
 		return fail(dshError(ctx.Err()).Error)
 	}
-	call, err := client.StartPrompt(p.Text)
+	call, err := client.StartPrompt(p.Text, images...)
+	if errors.Is(err, dsh.ErrImageUnsupported) {
+		return fail(Reject("DSH_IMAGE_UNSUPPORTED", "当前 DSH 连接或模型不支持图片").Error)
+	}
 	if err != nil {
 		return success(row.Receipt)
 	}

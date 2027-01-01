@@ -50,17 +50,30 @@ func timelineRow(cwd string, entry codex.Entry, summary bool) map[string]any {
 	return row
 }
 
-func (e *Engine) fillTurnDurations(ctx context.Context, thread string, rows []map[string]any) {
+// A separate App Server reports notLoaded even while Desktop owns the writer.
+// Only a confirmed native turn can refine that status.
+func applyDesktopTurn(summary map[string]any, turn codex.TurnState) {
+	if turn.ID == "" {
+		return
+	}
+	switch turn.Status {
+	case "completed":
+		summary["run_status"] = "idle"
+	case "inProgress":
+		summary["run_status"] = "running"
+	case "interrupted", "failed":
+		summary["run_status"] = turn.Status
+	}
+}
+
+func (e *Engine) fillTurnDurations(ctx context.Context, thread string, rows []map[string]any) codex.TurnState {
 	var recent struct {
-		Data []struct {
-			ID       string `json:"id"`
-			Duration *int64 `json:"durationMs"`
-		}
+		Data []codex.TurnState
 	}
 	if err := e.host.Call(ctx, "thread/turns/list", map[string]any{
 		"threadId": thread, "limit": 20, "sortDirection": "desc", "itemsView": "notLoaded",
 	}, &recent); err != nil {
-		return
+		return codex.TurnState{}
 	}
 	durations := make(map[string]int64, len(recent.Data))
 	for _, turn := range recent.Data {
@@ -75,6 +88,10 @@ func (e *Engine) fillTurnDurations(ctx context.Context, thread string, rows []ma
 			}
 		}
 	}
+	if len(recent.Data) == 0 {
+		return codex.TurnState{}
+	}
+	return recent.Data[0]
 }
 
 func (e *Engine) activity(ctx context.Context, device string, grants *map[string]Grant, p params, method string) Result {

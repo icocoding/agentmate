@@ -51,9 +51,13 @@ func startIdleQueue(ctx context.Context, call Call, thread string) {
 	if err != nil || len(page.Data) == 0 || page.Data[0].ID == "" {
 		return
 	}
+	_ = startSubmission(ctx, call, thread, page.Data[0].ID)
+}
+
+func startSubmission(ctx context.Context, call Call, thread, submission string) error {
 	var started json.RawMessage
-	_ = call(ctx, "thread/queue/start", map[string]string{
-		"threadId": thread, "queuedSubmissionId": page.Data[0].ID,
+	return call(ctx, "thread/queue/start", map[string]string{
+		"threadId": thread, "queuedSubmissionId": submission,
 	}, &started)
 }
 

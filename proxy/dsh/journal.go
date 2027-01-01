@@ -25,11 +25,13 @@ const maxVisibleMessages = 10000
 
 var journalName = regexp.MustCompile(`^session(?:\.v([1-9][0-9]*))?\.jsonl(?:\.zstd)?$`)
 var NativeID = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,160}$`)
+var imageID = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 type Session struct {
 	ID, CWD, Title, Model, Effort, Permission string
 	Updated                                   time.Time
 	Busy                                      bool
+	LastTurnFailed                            bool
 	OpenTurn                                  string
 	PendingApprovals                          int
 	Messages                                  []Message
@@ -38,14 +40,20 @@ type Session struct {
 
 type Message struct {
 	ID, Turn, Role, Text string
+	Images               []string
 	Timestamp            int64
 	Activity             *codex.TimelineActivity
 	RequestID            string
 }
 
 type journalMessage struct {
-	ID      string                                      `json:"id"`
-	Content []struct{ Type, Text string }               `json:"content"`
+	ID      string `json:"id"`
+	Content []struct {
+		Type, Text string
+		Attachment struct {
+			ID string `json:"attachmentId"`
+		} `json:"attachment"`
+	} `json:"content"`
 	CallID  string                                      `json:"toolCallId"`
 	IsError bool                                        `json:"isError"`
 	Source  struct{ Kind, Model, CallID, RPCID string } `json:"source"`
@@ -60,6 +68,7 @@ type journalEvent struct {
 		Message                               journalMessage `json:"message"`
 		CallID, Name                          string
 		Turn                                  int64
+		Reason                                json.RawMessage `json:"reason"`
 		Title, Model, ReasoningEffort, Preset string
 		Header                                struct {
 			Config struct {
@@ -167,6 +176,7 @@ func readSession(path, project string, accepts func(string) bool, history bool) 
 		switch event.Type {
 		case "turn/start":
 			turn++
+			row.LastTurnFailed = false
 			if event.Data.Turn > 0 {
 				row.OpenTurn = strconv.FormatInt(event.Data.Turn, 10)
 			} else {
@@ -176,6 +186,10 @@ func readSession(path, project string, accepts func(string) bool, history bool) 
 		case "turn/end":
 			if row.OpenTurn == strconv.FormatInt(event.Data.Turn, 10) {
 				row.OpenTurn = ""
+				var reason struct {
+					Kind string `json:"kind"`
+				}
+				row.LastTurnFailed = json.Unmarshal(event.Data.Reason, &reason) == nil && reason.Kind == "error"
 			}
 			clear(pending)
 		case "approval/asked":
@@ -242,13 +256,16 @@ func readSession(path, project string, accepts func(string) bool, history bool) 
 					continue
 				}
 			}
-			var text []string
+			var text, images []string
 			for _, block := range message.Content {
 				if block.Type == "text" && block.Text != "" {
 					text = append(text, block.Text)
 				}
+				if block.Type == "image" && len(images) < 4 && imageID.MatchString(block.Attachment.ID) {
+					images = append(images, strings.TrimPrefix(block.Attachment.ID, "sha256:"))
+				}
 			}
-			if len(text) == 0 {
+			if len(text) == 0 && len(images) == 0 {
 				continue
 			}
 			content := strings.Join(text, "\n")
@@ -265,7 +282,7 @@ func readSession(path, project string, accepts func(string) bool, history bool) 
 			if id == "" || len(id) > 160 {
 				id = strconv.FormatInt(event.Seq, 10)
 			}
-			entry := Message{ID: id, Turn: strconv.FormatInt(turn, 10), Role: role, Text: content, Timestamp: event.Time}
+			entry := Message{ID: id, Turn: strconv.FormatInt(turn, 10), Role: role, Text: content, Images: images, Timestamp: event.Time}
 			if role == "user" {
 				entry.RequestID = DesktopRequestID(message.Source.RPCID)
 			}

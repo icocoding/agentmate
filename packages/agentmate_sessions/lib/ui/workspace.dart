@@ -10,8 +10,13 @@ import 'language.dart';
 /// Session-local shortcuts. Keep credentials, drafts and message bodies in
 /// their owning stores, and check the connection again before opening a row.
 class AgmaWorkspace extends StatefulWidget {
-  const AgmaWorkspace({super.key, required this.child});
+  const AgmaWorkspace({
+    super.key,
+    required this.child,
+    this.compactThreadStatus = false,
+  });
   final Widget child;
+  final bool compactThreadStatus;
 
   static AgmaWorkspaceState? of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_WorkspaceScope>()?.workspace;

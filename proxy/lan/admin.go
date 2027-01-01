@@ -122,7 +122,7 @@ func (a *lanAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(webui.PairScript))
 	case r.Method == http.MethodGet && r.URL.Path == webui.PairStatusPath:
 		a.pairStatus(w)
-	case r.Method == http.MethodGet && r.URL.Path == webui.LogoPath:
+	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && (r.URL.Path == webui.LogoPath || r.URL.Path == "/favicon.ico"):
 		webui.WriteLogo(w)
 	case r.Method == http.MethodGet && r.URL.Path == "/qr.png":
 		a.service.mu.Lock()

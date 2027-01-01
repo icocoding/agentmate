@@ -88,6 +88,34 @@ class TestClient extends LanClient {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('the pairing dialog accepts a full link without a first tap', (
+    tester,
+  ) async {
+    final platform = TestPlatform();
+    final client = TestClient();
+    final store = LocalState(platform);
+    await tester.pumpWidget(
+      MaterialApp(home: PairingGuide(platform, client, store)),
+    );
+    await tester.tap(find.text('粘贴配对链接'));
+    await tester.pumpAndSettle();
+    final input = tester.widget<EditableText>(find.byType(EditableText));
+    expect(input.focusNode.hasFocus, isTrue);
+    final submit = find.widgetWithText(FilledButton, '配对');
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    tester.testTextInput.enterText('   ');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    final link = invitationFor(List.filled(560, 'a').join());
+    tester.testTextInput.enterText(link);
+    await tester.pump();
+    expect(input.controller.text, link);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(client.approvals, 1);
+    expect(store.devices.single, same(renewed));
+  });
+
   testWidgets('scanning a saved Proxy refreshes the one host card', (
     tester,
   ) async {

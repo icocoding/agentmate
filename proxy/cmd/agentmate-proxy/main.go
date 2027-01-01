@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"github.com/icocoding/agentmate/proxy/dsh"
@@ -14,13 +16,16 @@ import (
 	"github.com/icocoding/agentmate/proxy/session"
 )
 
+//go:embed version.txt
+var version string
+
 func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "codex-watch-hook" {
 		session.WatchHookCommand(os.Args[2:], os.Stdin, os.Stdout)
 		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
-		fmt.Println("agentmate-proxy 0.1.0")
+		fmt.Println("agentmate-proxy", strings.TrimSpace(version))
 		return
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "install-dsh-session-links" {

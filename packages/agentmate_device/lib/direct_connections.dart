@@ -37,6 +37,12 @@ String errorText(Object? error, {bool chinese = true}) => switch (error) {
     chinese
         ? '当前无法连接 DeepSeek Harness Desktop。'
         : 'DeepSeek Harness Desktop is unavailable.',
+  SessionFailure(code: 'DSH_IMAGE_UNSUPPORTED') =>
+    chinese ? '当前 DSH 连接或模型不支持图片。请切换模型或移除图片。' : 'This DSH connection or model cannot accept images. Switch models or remove the images.',
+  SessionFailure(code: 'DSH_IMAGE_FORMAT') =>
+    chinese
+        ? '请选择 PNG、JPEG、WebP 或 GIF 图片。'
+        : 'Choose a PNG, JPEG, WebP or GIF image.',
   SessionFailure(code: 'PAIRING_INVALID') =>
     (chinese
         ? '配对失败。请在电脑上生成新二维码。'
@@ -53,6 +59,8 @@ String errorText(Object? error, {bool chinese = true}) => switch (error) {
     (chinese ? '电脑尚未授权此操作。' : 'Your computer has not authorized this action.'),
   SessionFailure(code: 'HOST_NOT_READY') =>
     (chinese ? '电脑上的 Codex 暂不可用。' : 'Codex on your computer is unavailable.'),
+  SessionFailure(code: 'DESKTOP_UNAVAILABLE') =>
+    chinese ? 'Codex Desktop 未接手会话。请检查电脑上的会话，再选择执行端重试。' : 'Codex Desktop did not take over. Check the conversation on your computer before retrying.',
   SessionFailure(code: 'STORAGE_FAILED') =>
     (chinese
         ? '无法保存本机状态。请解锁设备后重试。'
@@ -904,6 +912,7 @@ class _InvitationDialogState extends State<InvitationDialog> {
     title: Text(context.agmaText('粘贴配对链接', 'Paste pairing link')),
     content: TextField(
       controller: text,
+      autofocus: true,
       autocorrect: false,
       enableSuggestions: false,
       maxLines: 2,
@@ -919,9 +928,14 @@ class _InvitationDialogState extends State<InvitationDialog> {
         onPressed: () => Navigator.pop(context),
         child: Text(context.agmaText('取消', 'Cancel')),
       ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, text.text),
-        child: Text(context.agmaText('配对', 'Pair')),
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: text,
+        builder: (context, value, _) => FilledButton(
+          onPressed: value.text.trim().isEmpty
+              ? null
+              : () => Navigator.pop(context, value.text),
+          child: Text(context.agmaText('配对', 'Pair')),
+        ),
       ),
     ],
   );
@@ -1171,12 +1185,14 @@ class Threads extends StatefulWidget {
     super.key,
     this.projectPage,
     this.sourceLabel,
+    this.isOfflineDemo = false,
   });
   final ProjectPageBuilder? projectPage;
   final LocalState store;
   final LanTransport transport;
   final SessionProject project;
   final String? sourceLabel;
+  final bool isOfflineDemo;
   @override
   State<Threads> createState() => _ThreadsState();
 }
@@ -1252,6 +1268,7 @@ class _ThreadsState extends State<Threads> {
         actions: actions,
         title: ui.ProjectTitle(
           widget.project.title,
+          isOfflineDemo: widget.isOfflineDemo,
           loading: loading && !snapshot.hasData,
           errorCode: snapshot.error is SessionFailure
               ? (snapshot.error as SessionFailure).code
@@ -1440,6 +1457,9 @@ class _ConversationState
   final attachments = <DraftAttachment>[];
   bool picking = false;
   String? selectedModel, selectedReasoning;
+  Set<String> dshImageModels = const {};
+  String? dshImageModel;
+  int modelRequest = 0;
   String executionHost = "desktop";
   ui.SessionAccess currentAccess = ui.SessionAccess.unknown;
   ui.CodexPermission? selectedPermission;
@@ -1538,6 +1558,7 @@ class _ConversationState
       }.contains(thread?.status);
   bool get readyToSend =>
       conversion == null &&
+      (attachments.isEmpty || supportsAttachments) &&
       (editing != null ||
           (isSteering
               ? canSteer && activeTurn == draftSteerTurn
@@ -1560,6 +1581,7 @@ class _ConversationState
   @override
   void initState() {
     super.initState();
+    if (localDsh && canWrite) unawaited(refreshDshModels());
     unawaited(load(initial: widget.initialPage));
     // Automatic page restoration should never submit a pending user action.
     if (widget.initialPage == null) {
@@ -1571,6 +1593,7 @@ class _ConversationState
 
   @override
   void refreshConversation() {
+    if (localDsh && canWrite) unawaited(refreshDshModels());
     if (thread == null) return;
     unawaited(load(quiet: true));
     unawaited(refreshQueue());
@@ -1760,12 +1783,14 @@ class _ConversationState
     }
   }
 
+  bool get localDsh => widget.project.isDsh && !isCLIProject(widget.project);
   bool get supportsAttachments =>
-      !widget.project.isDsh && !isCLIProject(widget.project);
+      !isCLIProject(widget.project) &&
+      (!localDsh ||
+          (!requiresMode &&
+              dshImageModels.contains(selectedModel ?? dshImageModel)));
 
-  bool get attachmentEnabled =>
-      supportsAttachments &&
-      !isSteering &&
+  bool get canEditAttachments =>
       canWrite &&
       pending == null &&
       !sending &&
@@ -1773,6 +1798,9 @@ class _ConversationState
       editing == null &&
       conversion == null &&
       !workingQueue;
+
+  bool get attachmentEnabled =>
+      supportsAttachments && !isSteering && canEditAttachments;
 
   Future<void> pickAttachment(bool photo) async {
     if (!attachmentEnabled) return;
@@ -1824,13 +1852,29 @@ class _ConversationState
     }
   }
 
+  ui.AttachmentLimit? get attachmentLimit {
+    if (!canWrite) return ui.AttachmentLimit.readOnly;
+    if (isCLIProject(widget.project)) return ui.AttachmentLimit.cli;
+    if (editing != null) return ui.AttachmentLimit.editing;
+    if (isSteering) return ui.AttachmentLimit.steering;
+    if (localDsh && requiresMode) return ui.AttachmentLimit.dshTurn;
+    if (localDsh && !supportsAttachments) {
+      return dshImageModels.isEmpty
+          ? ui.AttachmentLimit.dshText
+          : ui.AttachmentLimit.model;
+    }
+    return null;
+  }
+
   Widget attachmentMenu() => ui.ConversationAttachmentMenu(
+    imageOnly: localDsh,
+    limit: attachmentLimit,
     onSelected: attachmentEnabled ? pickAttachment : null,
   );
 
   Widget attachmentChips() => ui.ConversationAttachmentChips(
     files: attachments,
-    remove: attachmentEnabled
+    remove: canEditAttachments
         ? (file) => setState(() => attachments.remove(file))
         : null,
   );
@@ -1866,7 +1910,10 @@ class _ConversationState
             widget.project.id,
             thread?.id,
             input.text,
-            model: inheritSettings ? null : selectedModel,
+            model: inheritSettings
+                ? null
+                : selectedModel ??
+                      (localDsh && files.isNotEmpty ? dshImageModel : null),
             reasoning: inheritSettings ? null : selectedReasoning,
             permission: isSteering
                 ? null
@@ -2003,6 +2050,7 @@ class _ConversationState
         }
       });
       await load();
+      if (localDsh && canWrite && mounted) unawaited(refreshDshModels());
       await refreshQueue();
       if (receipt.accepted && mounted) {
         showUnread();
@@ -2092,6 +2140,31 @@ class _ConversationState
     }
   }
 
+  Future<Json> loadModels() async {
+    if (!localDsh) return settings('models.list');
+    final request = ++modelRequest;
+    final catalog = await settings('models.list');
+    if (mounted && request == modelRequest) {
+      final models = catalog['image_models'];
+      setState(() {
+        dshImageModels = models is List
+            ? models.whereType<String>().toSet()
+            : const {};
+        dshImageModel = optionalField(catalog, 'current');
+      });
+    }
+    return catalog;
+  }
+
+  Future<void> refreshDshModels() async {
+    try {
+      await loadModels();
+    } on _SettingsFailure {
+      // Older proxies and unavailable hosts can still accept text.
+      if (mounted) setState(() => dshImageModels = const {});
+    }
+  }
+
   final dshPermissions = <ui.ChatPermission, String>{};
 
   Widget permissionPicker({bool creating = false}) => ui.PermissionPicker(
@@ -2147,7 +2220,7 @@ class _ConversationState
     selected: selectedModel,
     currentEffort: thread?.reasoning,
     selectedEffort: usesDesktopSettings ? null : selectedReasoning,
-    load: () => settings('models.list'),
+    load: loadModels,
     loadEfforts: (model) => settings('reasoning.list', model: model),
     onChanged:
         sending ||
@@ -2520,11 +2593,11 @@ class _ConversationState
         ? ui.ConversationSettingsRow(
             creating: true,
             harness: widget.project.isDsh,
-            attachment: supportsAttachments ? attachmentMenu() : null,
+            attachment: attachmentMenu(),
             permission: permissionPicker(creating: true),
             model: modelPicker(creating: true),
           )
-        : null,
+        : attachmentMenu(),
     attachmentChips: attachments.isEmpty ? null : attachmentChips(),
     feedback: [banners(showRecovery: false)],
     actions: [
@@ -2542,7 +2615,9 @@ class _ConversationState
             );
           }
           return FilledButton(
-            onPressed: sending || !canWrite || !hasDraft ? null : send,
+            onPressed: sending || !canWrite || !hasDraft || !readyToSend
+                ? null
+                : send,
             child: Text(
               sending
                   ? context.agmaText('正在提交…', 'Submitting…')
@@ -2714,10 +2789,10 @@ class _ConversationState
         ? ui.PendingInteractions(
             count: interactionCount,
             read: () => widget.transport.invoke('interactions.list', scope),
-            submit: (choice) => widget.transport.invoke('interactions.respond', {
-              ...scope,
-              ...choice,
-            }),
+            submit: (choice) => widget.transport.invoke(
+              'interactions.respond',
+              {...scope, ...choice},
+            ),
             onDismiss: () => load(),
             failureText: (context, error) =>
                 errorText(error, chinese: context.agmaUsesChinese),
@@ -2761,9 +2836,7 @@ class _ConversationState
           status: '',
         ),
     ],
-    notices: [
-      banners(showFailure: false),
-    ],
+    notices: [banners(showFailure: false)],
     composer: !canWrite && pending == null && input.text.isEmpty
         ? null
         : ui.ConversationInput(
@@ -2786,7 +2859,7 @@ class _ConversationState
                 : null,
             settings: ui.ConversationSettingsRow(
               harness: widget.project.isDsh,
-              attachment: supportsAttachments ? attachmentMenu() : null,
+              attachment: attachmentMenu(),
               permission: permissionPicker(),
               model: pending == null ? modelPicker(creating: false) : null,
             ),

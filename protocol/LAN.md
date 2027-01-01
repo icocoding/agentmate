@@ -92,7 +92,9 @@ DSH 在 `threads.read_progress` 的 `execution` 中给出当前可控制的轮�
 
 `projects.list` 的 `host` 可以是 `codex` 或 `dsh`，省略或为空按 Codex 处理。DSH 项目仍使用同一个设备的项目授权。Proxy 同时核对本机 Desktop 工作区索引、会话日志中的工作目录和原生会话归属。会话返回 `id` 用于后续协议调用，以及 `native_id` 用于在手机和电脑之间核对原生标识。
 
-`threads.list`、`threads.read` 和新建、续聊沿用现有响应格式。新建使用 Desktop 会话登记插件，缺少登记机制时返回 `HARNESS_REGISTRATION_REQUIRED`。模型、推理强度和权限由本机 ACP 配置提供。当前 DSH 直连支持文字消息和项目文件读取。
+`threads.list`、`threads.read` 和新建、续聊沿用现有响应格式。新建使用 Desktop 会话登记插件，缺少登记机制时返回 `HARNESS_REGISTRATION_REQUIRED`。模型、推理强度和权限由本机 ACP 配置提供。DSH 直连支持文字、图片和项目文件读取。
+
+本机 DSH 的 `models.list` 返回 `image_models`，列出可选的图片模型 ID。空闲且有写权限的会话可通过 `attachments.put` 上传 PNG、JPEG、WebP 或 GIF，随后用 `threads.create` 或 `messages.send` 发送图片或图文消息。Proxy 在实际发送连接上再次核对 ACP 图片能力。图片由 DSH 保存，历史消息通过 `image_count` 和 `images.preview` 按原会话及消息读取。桌面队列与引导仅接受文字。
 
 已授权的 DSH 会话读取可以返回 `harness_usage`。原生会话日志提供累计 `tokens` 和最近一次请求的 `last_request_input`，日志提供模型窗口时同时返回 `context_window`。当前 ACP 轮次报告了实时用量时，还会返回 `context` 的 `used` 和 `size`。缺少宿主记录时省略相应字段。
 

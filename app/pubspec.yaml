@@ -1,7 +1,7 @@
 name: agma_community
-description: Agma 社区版
+description: Agma
 publish_to: none
-version: 0.1.1+12
+version: 1.0.0+78
 environment:
   sdk: ^3.13.1
 dependencies:
@@ -14,8 +14,6 @@ dependencies:
 dev_dependencies:
   shared_preferences: ^2.5.6
   flutter_test:
-    sdk: flutter
-  integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
 flutter:

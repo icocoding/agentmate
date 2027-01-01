@@ -83,7 +83,7 @@ class ConnectionsPage extends StatelessWidget {
       flexibleSpace: const AgmaToolbarSurface(),
       leading: drawer == null ? null : const AgmaMenuButton(),
       titleSpacing: drawer == null ? 20 : 4,
-      title: Text(context.agmaText('Agma 社区版', 'Agma Community')),
+      title: const Text('Agma'),
       actions: [
         TextButton.icon(
           onPressed: onAdd,

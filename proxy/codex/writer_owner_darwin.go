@@ -226,7 +226,9 @@ func identifyWriter(pid, server int, procs map[int]writerProcess, app desktopIde
 }
 
 func writerSnapshot(ctx context.Context, paths map[string]WriterHost) map[string]string {
-	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	// lsof and the subsequent process checks share this budget. On a busy
+	// Mac, lsof alone can exceed 1.5s. Respect shorter caller deadlines.
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	owners := map[string]string{}
 	held := map[string]writerLock{}

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:agentmate_device/agentmate_device.dart';
+import 'package:agma_community/demo.dart';
 import 'package:agma_community/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -438,7 +439,7 @@ void main() {
     },
   );
   testWidgets(
-    'Codex CLI opens message files and native photos without an upload menu',
+    'Codex CLI explains upload limits and opens message files and native photos',
     (tester) async {
       String? copied;
       final messenger = tester.binding.defaultBinaryMessenger;
@@ -464,7 +465,12 @@ void main() {
         MaterialApp(home: Conversation(store, transport, project, thread)),
       );
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Add attachment'), findsNothing);
+      await tester.tap(find.byTooltip('添加附件'));
+      await tester.pumpAndSettle();
+      expect(find.text('当前 CLI 连接不支持上传附件。'), findsOneWidget);
+      expect(find.text('文件'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('会话操作'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('复制会话 ID'));
@@ -512,7 +518,8 @@ void main() {
         find.byType(NewConversationPage),
       );
       final settings = create.settings! as ConversationSettingsRow;
-      expect(settings.attachment, isNull);
+      expect(settings.attachment, isNotNull);
+      expect(find.byTooltip('添加附件'), findsOneWidget);
       expect(
         tester
             .widget<FilledButton>(find.widgetWithText(FilledButton, '创建并发送'))
@@ -826,10 +833,25 @@ void main() {
   ) async {
     tester.platformDispatcher.localeTestValue = const Locale('en');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
-    await tester.pumpWidget(AgmaApp(platform: TestDevice()));
+    final platform = TestDevice();
+    await tester.pumpWidget(AgmaApp(platform: platform));
     await tester.pumpAndSettle();
     expect(find.text('Add connection'), findsOneWidget);
     expect(find.text('Connect this computer'), findsOneWidget);
+    final privacy = find.descendant(
+      of: find.byType(DemoEntry),
+      matching: find.text('Privacy policy'),
+    );
+    await tester.ensureVisible(privacy);
+    await tester.pumpAndSettle();
+    await tester.tap(privacy.hitTestable());
+    await tester.pumpAndSettle();
+    expect(platform.openedLink, Uri.https('agentmate.link', '/privacy'));
+    await tester.tap(find.text('Try a demo project'));
+    await tester.pumpAndSettle();
+    expect(find.text('Demo · Check temperature'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Scan to connect'));
     await tester.pumpAndSettle();
     expect(find.text('Connect to Agma Proxy on your computer'), findsOneWidget);
@@ -866,6 +888,7 @@ void main() {
     expect(menu.dx, greaterThan(status.dx));
     expect(menu.dy, closeTo(status.dy, 1));
     expect(find.text('Scan to connect'), findsNothing);
+    expect(find.text('Try a demo project'), findsNothing);
     await tester.tap(find.text('Add connection'));
     await tester.pumpAndSettle();
     expect(find.text('Connect to Agma Proxy on your computer'), findsOneWidget);
@@ -951,7 +974,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Open menu'));
     await tester.pumpAndSettle();
-    expect(find.text('Privacy policy'), findsNothing);
+    final privacy = find.descendant(
+      of: find.byType(AgmaAppMenu),
+      matching: find.text('Privacy policy'),
+    );
+    await tester.tap(privacy.hitTestable());
+    await tester.pumpAndSettle();
+    expect(platform.openedLink, Uri.https('agentmate.link', '/privacy'));
+    await tester.tap(find.byTooltip('Open menu'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('GitHub'));
     await tester.pumpAndSettle();
     expect(

@@ -32,6 +32,7 @@ class AgmaAppMenu extends StatefulWidget {
     required this.openLink,
     required this.connection,
     this.externalLink,
+    this.privacyPolicy,
     this.deviceLabel,
     this.license,
     this.items = const [],
@@ -42,6 +43,7 @@ class AgmaAppMenu extends StatefulWidget {
   final Future<void> Function(Uri) openLink;
   final String connection;
   final ({IconData icon, String title, Uri uri})? externalLink;
+  final Uri? privacyPolicy;
   final String? deviceLabel;
 
   /// Shown on the About page, e.g. the open source license name.
@@ -89,7 +91,7 @@ class _AgmaAppMenuState extends State<AgmaAppMenu> {
             title: Text(
               system
                   ? context.agmaText('系统信息', 'System information')
-                  : context.agmaText('关于 Agma', 'About Agma'),
+                  : context.agmaText('关于 $appTitle', 'About $appTitle'),
             ),
           ),
           body: FutureBuilder<Map<String, String>>(
@@ -348,9 +350,18 @@ class _AgmaAppMenuState extends State<AgmaAppMenu> {
                     ),
                     AgmaMenuItem(
                       icon: Icons.badge_outlined,
-                      title: context.agmaText('关于 Agma', 'About Agma'),
+                      title: context.agmaText(
+                        '关于 ${widget.title}',
+                        'About ${widget.title}',
+                      ),
                       onSelected: () => _showDetails(system: false),
                     ),
+                    if (widget.privacyPolicy case final uri?)
+                      AgmaMenuItem(
+                        icon: Icons.privacy_tip_outlined,
+                        title: context.agmaText('隐私政策', 'Privacy policy'),
+                        onSelected: () => _openLink(uri),
+                      ),
                     if (widget.externalLink case final link?)
                       AgmaMenuItem(
                         icon: link.icon,
