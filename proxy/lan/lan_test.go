@@ -479,7 +479,10 @@ func TestLANAddressChangeKeepsDeviceAuthorization(t *testing.T) {
 const nativePreviewPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
 
 func TestWriterOwnerListPages(t *testing.T) {
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	ids := []string{"00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003"}
 	f := &fakeHost{threads: map[string]codex.Thread{}}
 	config := session.Config{Projects: []session.Project{{ID: "a", Path: dir, Label: "A"}}}
